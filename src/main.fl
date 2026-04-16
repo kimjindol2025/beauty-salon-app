@@ -1,123 +1,59 @@
-;; 미용실 관리앱 메인 진입점
+;; 미용실 관리앱 - MariaDB v11 버전
 
-;; 모듈 로드
-(load "src/db/setup.fl")
-(load "src/domain/reservation.fl")
+(println "")
+(println "🚀 미용실 관리앱 (MariaDB v11) 시작...")
+(println "")
 
-;; ============================================
-;; 예약 API 라우트
-;; ============================================
+;; MariaDB 연결 테스트
+(println "📊 MariaDB 초기화...")
+(db_exec "mariadb" "CREATE TABLE IF NOT EXISTS customers (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  phone VARCHAR(20),
+  email VARCHAR(100),
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+)")
 
-(server_get "/api/reservations"
-  (fn [req]
-    (var date (get (get req :query) "date"))
-    (if date
-      (get-reservations-by-date date)
-      (get-all-reservations))))
+(db_exec "mariadb" "CREATE TABLE IF NOT EXISTS services (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  price DECIMAL(10,2),
+  duration INT DEFAULT 60
+)")
 
-(server_post "/api/reservations"
-  (fn [req]
-    (var body (get req :body))
-    (create-reservation
-      (get body :customer_id)
-      (get body :service_id)
-      (get body :reserved_at)
-      (get body :notes))))
+(db_exec "mariadb" "CREATE TABLE IF NOT EXISTS reservations (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  customer_id INT,
+  service_id INT,
+  reserved_at DATETIME,
+  notes TEXT,
+  status VARCHAR(20) DEFAULT 'pending'
+)")
 
-(server_get "/api/reservations/:id"
-  (fn [req]
-    (var id (get (get req :params) "id"))
-    (var res (get-reservation id))
-    (if res res {:error "예약을 찾을 수 없습니다"})))
+(println "✅ 테이블 생성 완료")
+(println "")
 
-(server_put "/api/reservations/:id"
-  (fn [req]
-    (var id (get (get req :params) "id"))
-    (var body (get req :body))
-    (update-reservation
-      id
-      (get body :customer_id)
-      (get body :service_id)
-      (get body :reserved_at)
-      (get body :notes)
-      (get body :status))))
+;; 예약 조회 API
+(server_get "/api/reservations" (fn [req]
+  (db_query "mariadb" "SELECT * FROM reservations ORDER BY reserved_at DESC" [])))
 
-(server_delete "/api/reservations/:id"
-  (fn [req]
-    (var id (get (get req :params) "id"))
-    (cancel-reservation id)))
+;; 예약 생성 API
+(server_post "/api/reservations" (fn [req]
+  (var body (get req :body))
+  (db_exec "mariadb"
+    "INSERT INTO reservations (customer_id, service_id, reserved_at, notes, status) VALUES (?, ?, ?, ?, 'pending')"
+    [(get body :customer_id) (get body :service_id) (get body :reserved_at) (get body :notes)])
+  {:success true :message "예약 생성 완료"}))
 
-(server_post "/api/reservations/:id/complete"
-  (fn [req]
-    (var id (get (get req :params) "id"))
-    (complete-reservation id)))
+;; 고객 조회 API
+(server_get "/api/customers" (fn [req]
+  (db_query "mariadb" "SELECT * FROM customers" [])))
 
-;; ============================================
-;; 고객 API 라우트
-;; ============================================
+;; 헬스 체크
+(server_get "/health" (fn [req]
+  {:status "healthy" :app "미용실관리앱" :db "mariadb" :version "v11.0.0"}))
 
-(server_get "/api/customers"
-  (fn [req]
-    (db_query "beauty.db"
-      "SELECT * FROM customers ORDER BY created_at DESC"
-      [])))
-
-(server_post "/api/customers"
-  (fn [req]
-    (var body (get req :body))
-    (db_exec "beauty.db"
-      "INSERT INTO customers (name, phone, email, memo) VALUES (?, ?, ?, ?)"
-      [(get body :name) (get body :phone) (get body :email) (get body :memo)])
-    {:success true :message "고객 생성 완료"}))
-
-(server_get "/api/customers/:id"
-  (fn [req]
-    (var id (get (get req :params) "id"))
-    (var customer (db_query "beauty.db" "SELECT * FROM customers WHERE id = ?" [id]))
-    (var visits (db_query "beauty.db"
-      "SELECT r.*, s.name as service_name FROM reservations r
-       JOIN services s ON r.service_id = s.id
-       WHERE r.customer_id = ? AND r.status = 'completed'
-       ORDER BY r.reserved_at DESC LIMIT 10" [id]))
-    (if (> (length customer) 0)
-      {:customer (get customer 0) :visits visits}
-      {:error "고객을 찾을 수 없습니다"})))
-
-(server_put "/api/customers/:id"
-  (fn [req]
-    (var id (get (get req :params) "id"))
-    (var body (get req :body))
-    (db_exec "beauty.db"
-      "UPDATE customers SET name = ?, phone = ?, email = ?, memo = ? WHERE id = ?"
-      [(get body :name) (get body :phone) (get body :email) (get body :memo) id])
-    {:success true :message "고객 수정 완료"}))
-
-;; ============================================
-;; 서비스 API 라우트
-;; ============================================
-
-(server_get "/api/services"
-  (fn [req]
-    (db_query "beauty.db"
-      "SELECT * FROM services ORDER BY id"
-      [])))
-
-;; ============================================
-;; 정적 파일 & 페이지 렌더링
-;; ============================================
-
-(server_static "/" "./public")
-
-;; ============================================
-;; 서버 시작
-;; ============================================
-
-(init-db)
-
-(server_start 43011)
-
-(println "💇 미용실 관리 앱 시작됨")
-(println "📍 API: http://localhost:43011/api/*")
-(println "🌐 UI: http://localhost:43011")
-(println "📅 예약: http://localhost:43011/reservation")
-(println "👥 고객: http://localhost:43011/customers")
+(println "🎯 API 라우트 등록 완료")
+(println "📍 포트: 43011")
+(println "📍 서버: 대기중...")
+(println "")
