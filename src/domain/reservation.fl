@@ -1,0 +1,96 @@
+;; 예약 시스템 (CRUD + COT)
+
+(defn get-reservations-by-date [date]
+  "날짜별 예약 조회 (시간 순)"
+  (db_query "beauty.db"
+    "SELECT r.*, c.name as customer_name, s.name as service_name, s.price, s.duration
+     FROM reservations r
+     JOIN customers c ON r.customer_id = c.id
+     JOIN services s ON r.service_id = s.id
+     WHERE DATE(r.reserved_at) = ?
+     ORDER BY r.reserved_at"
+    [date]))
+
+(defn get-all-reservations []
+  "전체 예약 조회"
+  (db_query "beauty.db"
+    "SELECT r.*, c.name as customer_name, s.name as service_name, s.price
+     FROM reservations r
+     JOIN customers c ON r.customer_id = c.id
+     JOIN services s ON r.service_id = s.id
+     ORDER BY r.reserved_at DESC"))
+
+(defn check-time-conflict [reserved-at service-id duration]
+  "예약 시간 충돌 체크 (COT)"
+  [COT
+   :step "예약 시간 구간 계산"
+   :step "기존 예약 조회"
+   :conclude (fn [$steps]
+     (var conflicts (db_query "beauty.db"
+       "SELECT COUNT(*) as count FROM reservations r
+        JOIN services s ON r.service_id = s.id
+        WHERE r.status = 'pending'
+        AND datetime(r.reserved_at) < datetime(?, '+' || s.duration || ' minutes')
+        AND datetime(datetime(r.reserved_at, '+' || s.duration || ' minutes')) > datetime(?)"
+       [reserved-at reserved-at]))
+     (= (get-in conflicts [0 :count]) 0))])
+
+(defn create-reservation [customer-id service-id reserved-at notes]
+  "예약 생성 (시간 충돌 체크)"
+  (var service (db_query "beauty.db" "SELECT duration FROM services WHERE id = ?" [service-id]))
+  (var duration (get-in service [0 :duration] 60))
+
+  (if (check-time-conflict reserved-at service-id duration)
+    (do
+      (db_exec "beauty.db"
+        "INSERT INTO reservations (customer_id, service_id, reserved_at, notes, status)
+         VALUES (?, ?, ?, ?, 'pending')"
+        [customer-id service-id reserved-at notes])
+      {:success true :message "예약 생성 완료" :data {:customer_id customer-id :service_id service-id :reserved_at reserved-at}})
+    {:success false :message "시간 충돌 - 다른 예약이 있습니다"}))
+
+(defn get-reservation [id]
+  "예약 상세 조회"
+  (var result (db_query "beauty.db"
+    "SELECT r.*, c.name as customer_name, c.phone, s.name as service_name, s.price
+     FROM reservations r
+     JOIN customers c ON r.customer_id = c.id
+     JOIN services s ON r.service_id = s.id
+     WHERE r.id = ?"
+    [id]))
+  (if (> (length result) 0) (get result 0) nil))
+
+(defn update-reservation [id customer-id service-id reserved-at notes status]
+  "예약 수정"
+  (db_exec "beauty.db"
+    "UPDATE reservations SET customer_id = ?, service_id = ?, reserved_at = ?, notes = ?, status = ?
+     WHERE id = ?"
+    [customer-id service-id reserved-at notes status id])
+  {:success true :message "예약 수정 완료"})
+
+(defn cancel-reservation [id]
+  "예약 취소"
+  (db_exec "beauty.db" "UPDATE reservations SET status = 'cancelled' WHERE id = ?" [id])
+  {:success true :message "예약 취소 완료"})
+
+(defn complete-reservation [id]
+  "예약 완료"
+  (db_exec "beauty.db" "UPDATE reservations SET status = 'completed' WHERE id = ?" [id])
+  {:success true :message "예약 완료 처리"})
+
+(defn get-today-reservations []
+  "오늘 예약 조회"
+  (var today (strftime "%Y-%m-%d" (now)))
+  (get-reservations-by-date today))
+
+(defn get-weekly-reservations []
+  "주간 예약 조회"
+  (var today (strftime "%Y-%m-%d" (now)))
+  (db_query "beauty.db"
+    "SELECT r.*, c.name as customer_name, s.name as service_name
+     FROM reservations r
+     JOIN customers c ON r.customer_id = c.id
+     JOIN services s ON r.service_id = s.id
+     WHERE DATE(r.reserved_at) >= ? AND DATE(r.reserved_at) < datetime(?, '+7 days')
+     ORDER BY r.reserved_at"
+    [today today]))

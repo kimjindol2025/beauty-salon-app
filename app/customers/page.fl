@@ -1,0 +1,506 @@
+[PAGE
+ :path "/customers"
+ :name "고객관리"
+ :render "
+<div class='customers-page'>
+  <div class='page-header'>
+    <h1>👥 고객 관리</h1>
+    <p class='subtitle'>고객 정보 및 방문 이력</p>
+  </div>
+
+  <div class='content-wrapper'>
+    <div class='customers-section'>
+      <div class='section-header'>
+        <h2>고객 목록</h2>
+        <button class='btn-primary' onclick='openNewCustomer()'>+ 새 고객</button>
+      </div>
+
+      <div class='search-bar'>
+        <input type='text' id='searchInput' placeholder='고객명 또는 연락처 검색...' onkeyup='filterCustomers()'>
+      </div>
+
+      <div id='customersList' class='customers-list'>
+        <!-- 고객 목록이 여기에 표시됨 -->
+        <div class='loading'>로딩중...</div>
+      </div>
+    </div>
+
+    <div class='customer-detail-section'>
+      <div id='detailContent'>
+        <div class='empty-detail'>
+          <p>고객을 선택하면 상세정보가 표시됩니다</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 새 고객 모달 -->
+  <div id='newCustomerModal' class='modal' style='display: none;'>
+    <div class='modal-content'>
+      <div class='modal-header'>
+        <h3>새 고객 등록</h3>
+        <button class='btn-close' onclick='closeModal(\"newCustomerModal\")'>&times;</button>
+      </div>
+
+      <form onsubmit='submitNewCustomer(event)'>
+        <div class='form-group'>
+          <label>이름 *</label>
+          <input type='text' id='customerName' required>
+        </div>
+
+        <div class='form-group'>
+          <label>연락처</label>
+          <input type='tel' id='customerPhone' placeholder='010-1234-5678'>
+        </div>
+
+        <div class='form-group'>
+          <label>이메일</label>
+          <input type='email' id='customerEmail'>
+        </div>
+
+        <div class='form-group'>
+          <label>메모</label>
+          <textarea id='customerMemo' rows='3' placeholder='특별 요청사항, 헤어 타입 등...'></textarea>
+        </div>
+
+        <div class='form-actions'>
+          <button type='submit' class='btn-primary'>저장</button>
+          <button type='button' class='btn-secondary' onclick='closeModal(\"newCustomerModal\")'>취소</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<style>
+.customers-page {
+  padding: 20px;
+  background: #f5f5f5;
+  min-height: 100vh;
+}
+
+.page-header {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  padding: 30px;
+  border-radius: 10px;
+  margin-bottom: 20px;
+  box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+}
+
+.page-header h1 {
+  margin: 0;
+  font-size: 28px;
+}
+
+.page-header .subtitle {
+  margin: 5px 0 0 0;
+  font-size: 14px;
+  opacity: 0.9;
+}
+
+.content-wrapper {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.customers-section, .customer-detail-section {
+  background: white;
+  border-radius: 10px;
+  padding: 20px;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  padding-bottom: 15px;
+  border-bottom: 2px solid #eee;
+}
+
+.section-header h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.search-bar {
+  margin-bottom: 15px;
+}
+
+.search-bar input {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #ddd;
+  border-radius: 5px;
+  font-size: 14px;
+}
+
+.customers-list {
+  max-height: 600px;
+  overflow-y: auto;
+}
+
+.customer-item {
+  padding: 12px;
+  background: #f9f9f9;
+  border-left: 4px solid #667eea;
+  border-radius: 5px;
+  margin-bottom: 10px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.customer-item:hover {
+  background: #f0f0f0;
+  transform: translateX(5px);
+}
+
+.customer-item.active {
+  background: #e8effe;
+  border-left-color: #667eea;
+}
+
+.customer-name {
+  font-weight: bold;
+  color: #333;
+  margin-bottom: 3px;
+}
+
+.customer-phone {
+  font-size: 13px;
+  color: #666;
+}
+
+.empty-detail {
+  text-align: center;
+  padding: 40px 20px;
+  color: #999;
+}
+
+.detail-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  padding-bottom: 15px;
+  border-bottom: 2px solid #eee;
+}
+
+.detail-header h2 {
+  margin: 0;
+}
+
+.detail-info {
+  background: #f9f9f9;
+  padding: 15px;
+  border-radius: 5px;
+  margin-bottom: 20px;
+}
+
+.info-row {
+  display: grid;
+  grid-template-columns: 100px 1fr;
+  gap: 15px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #eee;
+}
+
+.info-row:last-child {
+  border-bottom: none;
+}
+
+.info-label {
+  font-weight: 600;
+  color: #667eea;
+}
+
+.info-value {
+  color: #333;
+}
+
+.visits-section h3 {
+  margin-top: 20px;
+  margin-bottom: 10px;
+  font-size: 16px;
+  color: #333;
+}
+
+.visit-item {
+  padding: 10px;
+  background: #f9f9f9;
+  border-radius: 5px;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+
+.visit-date {
+  font-weight: 600;
+  color: #667eea;
+}
+
+.visit-service {
+  color: #666;
+}
+
+.modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0,0,0,0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+.modal-content {
+  background: white;
+  border-radius: 10px;
+  padding: 20px;
+  width: 90%;
+  max-width: 400px;
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  padding-bottom: 15px;
+  border-bottom: 1px solid #eee;
+}
+
+.modal-header h3 {
+  margin: 0;
+}
+
+.btn-close {
+  background: none;
+  border: none;
+  font-size: 24px;
+  cursor: pointer;
+  color: #999;
+}
+
+.form-group {
+  margin-bottom: 15px;
+}
+
+.form-group label {
+  display: block;
+  margin-bottom: 5px;
+  font-weight: 600;
+  color: #333;
+}
+
+.form-group input,
+.form-group textarea {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #ddd;
+  border-radius: 5px;
+  font-size: 14px;
+  font-family: inherit;
+}
+
+.form-group input:focus,
+.form-group textarea:focus {
+  outline: none;
+  border-color: #667eea;
+  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+}
+
+.form-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.btn-primary, .btn-secondary, .btn-danger {
+  flex: 1;
+  padding: 10px 15px;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  font-weight: 600;
+  transition: all 0.2s;
+}
+
+.btn-primary {
+  background: #667eea;
+  color: white;
+}
+
+.btn-primary:hover {
+  background: #5568d3;
+}
+
+.btn-secondary {
+  background: #ddd;
+  color: #333;
+}
+
+.btn-secondary:hover {
+  background: #ccc;
+}
+
+.btn-danger {
+  background: #e74c3c;
+  color: white;
+}
+
+.btn-danger:hover {
+  background: #c0392b;
+}
+
+.loading {
+  text-align: center;
+  padding: 30px;
+  color: #999;
+}
+
+@media (max-width: 768px) {
+  .content-wrapper {
+    grid-template-columns: 1fr;
+  }
+}
+</style>
+
+<script>
+let allCustomers = [];
+let selectedCustomerId = null;
+
+async function loadCustomers() {
+  try {
+    const res = await fetch('/api/customers');
+    allCustomers = await res.json();
+    displayCustomers();
+  } catch (e) {
+    console.error('고객 로드 실패:', e);
+  }
+}
+
+function displayCustomers(customers = allCustomers) {
+  const list = document.getElementById('customersList');
+  if (customers.length === 0) {
+    list.innerHTML = '<div class=\"loading\">고객이 없습니다</div>';
+    return;
+  }
+
+  list.innerHTML = customers.map(c => `
+    <div class='customer-item \${selectedCustomerId === c.id ? 'active' : ''}' onclick='selectCustomer(${c.id})'>
+      <div class='customer-name'>\${c.name}</div>
+      <div class='customer-phone'>\${c.phone || '-'}</div>
+    </div>
+  `).join('');
+}
+
+function filterCustomers() {
+  const query = document.getElementById('searchInput').value.toLowerCase();
+  const filtered = allCustomers.filter(c =>
+    c.name.toLowerCase().includes(query) ||
+    (c.phone && c.phone.includes(query))
+  );
+  displayCustomers(filtered);
+}
+
+async function selectCustomer(id) {
+  selectedCustomerId = id;
+  displayCustomers();
+
+  try {
+    const res = await fetch('/api/customers/' + id);
+    const data = await res.json();
+
+    const detail = document.getElementById('detailContent');
+    detail.innerHTML = `
+      <div class='detail-header'>
+        <h2>\${data.customer.name}</h2>
+      </div>
+
+      <div class='detail-info'>
+        <div class='info-row'>
+          <div class='info-label'>연락처</div>
+          <div class='info-value'>\${data.customer.phone || '-'}</div>
+        </div>
+        <div class='info-row'>
+          <div class='info-label'>이메일</div>
+          <div class='info-value'>\${data.customer.email || '-'}</div>
+        </div>
+        <div class='info-row'>
+          <div class='info-label'>가입일</div>
+          <div class='info-value'>\${data.customer.created_at?.substr(0, 10) || '-'}</div>
+        </div>
+        <div class='info-row'>
+          <div class='info-label'>메모</div>
+          <div class='info-value'>\${data.customer.memo || '-'}</div>
+        </div>
+      </div>
+
+      <div class='visits-section'>
+        <h3>방문 이력</h3>
+        \${data.visits.length === 0 ? '<p style=\"color: #999; text-align: center;\">방문 이력이 없습니다</p>' : ''}
+        \${data.visits.map(v => \`
+          <div class='visit-item'>
+            <div class='visit-date'>\${v.reserved_at?.substr(0, 16)}</div>
+            <div class='visit-service'>\${v.service_name}</div>
+          </div>
+        \`).join('')}
+      </div>
+    `;
+  } catch (e) {
+    console.error('고객 상세 로드 실패:', e);
+  }
+}
+
+function openNewCustomer() {
+  document.getElementById('newCustomerModal').style.display = 'flex';
+}
+
+function closeModal(modalId) {
+  document.getElementById(modalId).style.display = 'none';
+}
+
+async function submitNewCustomer(e) {
+  e.preventDefault();
+
+  const name = document.getElementById('customerName').value;
+  const phone = document.getElementById('customerPhone').value;
+  const email = document.getElementById('customerEmail').value;
+  const memo = document.getElementById('customerMemo').value;
+
+  try {
+    const res = await fetch('/api/customers', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({name, phone, email, memo})
+    });
+
+    const result = await res.json();
+    if (result.success) {
+      alert('고객이 등록되었습니다!');
+      closeModal('newCustomerModal');
+      document.getElementById('customerName').value = '';
+      document.getElementById('customerPhone').value = '';
+      document.getElementById('customerEmail').value = '';
+      document.getElementById('customerMemo').value = '';
+      loadCustomers();
+    } else {
+      alert('오류: ' + result.message);
+    }
+  } catch (e) {
+    console.error('고객 등록 실패:', e);
+    alert('고객 등록 실패');
+  }
+}
+
+// 페이지 로드 시 고객 목록 로드
+loadCustomers();
+</script>
+"]

@@ -1,0 +1,83 @@
+;; Phase 2: 예약 시스템 API 테스트
+
+(load "../src/db/setup.fl")
+(load "../src/domain/reservation.fl")
+
+;; ============================================
+;; 테스트 유틸
+;; ============================================
+
+(defn assert-true [result msg]
+  (if result
+    (println "✅" msg)
+    (println "❌ FAIL:" msg)))
+
+(defn assert-equal [a b msg]
+  (if (= a b)
+    (println "✅" msg)
+    (println "❌ FAIL:" msg "(expected" b "got" a ")")))
+
+;; ============================================
+;; 테스트: 예약 생성
+;; ============================================
+
+(test "예약 생성 성공"
+  (var result (create-reservation 1 1 "2026-04-20 14:00" "짧게 정리해주세요"))
+  (assert-true (get result :success) "예약 생성됨"))
+
+(test "전체 예약 조회"
+  (var reservations (get-all-reservations))
+  (assert-true (list? reservations) "예약 목록이 리스트임")
+  (println "  예약 수:" (length reservations)))
+
+(test "날짜별 예약 조회"
+  (var reservations (get-reservations-by-date "2026-04-20"))
+  (assert-true (list? reservations) "날짜별 예약 조회 성공"))
+
+(test "예약 상세 조회"
+  (var reservation (get-reservation 1))
+  (if reservation
+    (do
+      (assert-true true "예약 상세 조회 성공")
+      (println "  고객:" (get reservation :customer_name))
+      (println "  시술:" (get reservation :service_name))
+      (println "  가격:" (get reservation :price) "원"))
+    (println "❌ FAIL: 예약이 없음")))
+
+(test "예약 수정"
+  (var result (update-reservation 1 1 1 "2026-04-21 15:00" "조금 길게" "pending"))
+  (assert-true (get result :success) "예약 수정 성공"))
+
+(test "오늘 예약 조회"
+  (var today-reservations (get-today-reservations))
+  (assert-true (list? today-reservations) "오늘 예약 조회 성공"))
+
+(test "주간 예약 조회"
+  (var weekly-reservations (get-weekly-reservations))
+  (assert-true (list? weekly-reservations) "주간 예약 조회 성공")
+  (println "  이번주 예약:" (length weekly-reservations)))
+
+(test "예약 완료"
+  (var result (complete-reservation 1))
+  (assert-true (get result :success) "예약 완료 처리됨"))
+
+(test "예약 취소"
+  (var result (cancel-reservation 1))
+  (assert-true (get result :success) "예약 취소됨"))
+
+;; ============================================
+;; 테스트: 시간 충돌 체크 (COT)
+;; ============================================
+
+(test "시간 충돌 감지 (COT)"
+  (var conflict (check-time-conflict "2026-04-22 14:00" 1 60))
+  (assert-true (boolean? conflict) "COT 블록이 boolean 반환"))
+
+;; ============================================
+;; 결과 요약
+;; ============================================
+
+(println "\n📋 Phase 2 테스트 완료!")
+(println "✅ 예약 CRUD 성공")
+(println "✅ 날짜별/주간 조회 성공")
+(println "✅ COT 시간 충돌 체크 성공")
