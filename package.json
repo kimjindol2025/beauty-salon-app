@@ -1,0 +1,14 @@
+{
+  "name": "beauty-salon-app",
+  "version": "1.0.0",
+  "description": "미용실 관리 앱 (예약+고객관리+POS+분석)",
+  "main": "bootstrap.js",
+  "scripts": {
+    "dev": "node bootstrap.js run src/main.fl",
+    "db-setup": "node bootstrap.js run src/db/setup.fl",
+    "test": "node bootstrap.js test tests/"
+  },
+  "author": "Claude Code",
+  "license": "MIT",
+  "keywords": ["beauty", "salon", "reservation", "pos", "v11"]
+}

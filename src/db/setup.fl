@@ -1,0 +1,41 @@
+;; FreeLang v11 - 미용실 앱 DB 초기화
+;; SQLite 스키마 생성 및 기본 데이터 삽입
+
+(defn init-db []
+  "DB 초기화 함수"
+  (try
+    (do
+      (var sql (read-file "data/schema.sql"))
+      (db_exec "beauty.db" sql)
+      (println "✅ DB 초기화 완료")
+      (println "📍 생성된 테이블: customers, services, reservations, receipts")
+      true)
+    (fn [err]
+      (do
+        (println "❌ DB 초기화 실패:")
+        (println (str "  에러: " err))
+        false))))
+
+(defn verify-db []
+  "DB 초기화 확인"
+  (try
+    (do
+      (var tables (db_query "beauty.db" "SELECT name FROM sqlite_master WHERE type='table'" []))
+      (var customer-count (db_query "beauty.db" "SELECT COUNT(*) as cnt FROM customers" []))
+      (var service-count (db_query "beauty.db" "SELECT COUNT(*) as cnt FROM services" []))
+
+      (println "")
+      (println "📊 DB 상태:")
+      (println (str "  테이블: " (length tables) "개"))
+      (println (str "  고객: " (get (first customer-count) :cnt) "명"))
+      (println (str "  서비스: " (get (first service-count) :cnt) "개"))
+      (println "")
+      true)
+    (fn [err]
+      (println (str "❌ 조회 실패: " err))
+      false)))
+
+;; 실행
+(if (init-db)
+  (verify-db)
+  (println "초기화 실패"))
