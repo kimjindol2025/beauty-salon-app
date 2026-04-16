@@ -1,7 +1,5 @@
-[PAGE
- :path "/customers"
- :name "고객관리"
- :render "
+(defn customers-page []
+  "
 <div class='customers-page'>
   <div class='page-header'>
     <h1>👥 고객 관리</h1>
@@ -503,4 +501,6 @@ async function submitNewCustomer(e) {
 // 페이지 로드 시 고객 목록 로드
 loadCustomers();
 </script>
-"]
+")
+
+(customers-page)

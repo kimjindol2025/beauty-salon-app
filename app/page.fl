@@ -1,7 +1,5 @@
-[PAGE
- :path "/"
- :name "대시보드"
- :render "
+(defn dashboard-page []
+  "
 <div class='dashboard'>
   <div class='header'>
     <div class='logo-section'>
@@ -381,4 +379,6 @@ async function loadDashboard() {
 
 loadDashboard();
 </script>
-"]
+")
+
+(dashboard-page)

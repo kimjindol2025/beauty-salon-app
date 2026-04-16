@@ -1,7 +1,5 @@
-[PAGE
- :path "/reservation"
- :name "예약관리"
- :render "
+(defn reservation-page []
+  "
 <div class='reservation-page'>
   <div class='page-header'>
     <h1>📅 예약 관리</h1>
@@ -554,4 +552,6 @@ async function completeReservation() {
 // 페이지 로드 시 초기화
 init();
 </script>
-"]
+")
+
+(reservation-page)

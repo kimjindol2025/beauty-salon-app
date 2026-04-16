@@ -21,19 +21,15 @@
      ORDER BY r.reserved_at DESC"))
 
 (defn check-time-conflict [reserved-at service-id duration]
-  "예약 시간 충돌 체크 (COT)"
-  [COT
-   :step "예약 시간 구간 계산"
-   :step "기존 예약 조회"
-   :conclude (fn [$steps]
-     (var conflicts (db_query "beauty.db"
-       "SELECT COUNT(*) as count FROM reservations r
-        JOIN services s ON r.service_id = s.id
-        WHERE r.status = 'pending'
-        AND datetime(r.reserved_at) < datetime(?, '+' || s.duration || ' minutes')
-        AND datetime(datetime(r.reserved_at, '+' || s.duration || ' minutes')) > datetime(?)"
-       [reserved-at reserved-at]))
-     (= (get-in conflicts [0 :count]) 0))])
+  "예약 시간 충돌 체크"
+  (var conflicts (db_query "beauty.db"
+    "SELECT COUNT(*) as count FROM reservations r
+     JOIN services s ON r.service_id = s.id
+     WHERE r.status = 'pending'
+     AND datetime(r.reserved_at) < datetime(?, '+' || s.duration || ' minutes')
+     AND datetime(datetime(r.reserved_at, '+' || s.duration || ' minutes')) > datetime(?)"
+    [reserved-at reserved-at]))
+  (= (get-in conflicts [0 :count]) 0))
 
 (defn create-reservation [customer-id service-id reserved-at notes]
   "예약 생성 (시간 충돌 체크)"
