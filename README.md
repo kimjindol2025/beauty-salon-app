@@ -21,47 +21,43 @@
 
 ---
 
-## 🚀 빠른 시작
+## 🚀 빠른 시작 (v11.8)
 
-### 1단계: 환경 준비
+### 올인원 (권장)
 ```bash
-cd beauty-salon-app
-# SQLite 설치 확인
-which sqlite3
+bash scripts/start.sh --detach
+# → MariaDB 자동 시작 + DB 생성 + 앱 백그라운드 실행 + health check
+# → PID 파일: ~/tmp/beauty-salon.pid
+# → 로그:    tail -f ~/tmp/beauty-salon.log
 ```
 
-### 2단계: DB 초기화
+### 종료
 ```bash
-node bootstrap.js run src/db/setup.fl
+bash scripts/stop.sh   # SIGTERM → graceful 10초 대기 → 최후 SIGKILL
 ```
 
-**출력:**
-```
-✅ DB 초기화 완료
-📍 생성된 테이블: customers, services, reservations, receipts
-
-📊 DB 상태:
-  테이블: 4개
-  고객: 3명
-  서비스: 5개
-```
-
-### 3단계: 서버 실행
+### 포그라운드 (Ctrl+C 종료)
 ```bash
-node bootstrap.js run src/main.fl
+bash scripts/start.sh              # 기본 포트 30322
+PORT=30333 bash scripts/start.sh   # 커스텀 포트
 ```
 
-### 4단계: API 테스트
+### 스모크 테스트
 ```bash
-# 예약 목록
-curl http://localhost:43011/api/reservations
-
-# 고객 목록
-curl http://localhost:43011/api/customers
-
-# 오늘 매출
-curl http://localhost:43011/api/analytics/today
+node bootstrap.js run tests/api.test.fl
 ```
+
+### API 예시
+```bash
+curl http://localhost:30322/api/customers
+curl http://localhost:30322/api/reservations
+curl http://localhost:30322/api/analytics/today
+```
+
+### 요구사항
+- Node.js v20+ (권장 v25)
+- MariaDB CLI (`mariadb`, `mariadb-admin`, `mariadbd-safe`)
+- Termux: `pkg install mariadb`
 
 ---
 
