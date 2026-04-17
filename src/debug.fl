@@ -1,0 +1,6 @@
+(server_post "/api/debug" (fn [req]
+  (println (str "요청: " req))
+  (println (str "body: " (get req :body)))
+  {:debug true}))
+
+(server_start 30005)
