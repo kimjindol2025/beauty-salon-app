@@ -62,11 +62,14 @@
 
 ;; 테이블 준비 완료 (로그 생략, start.sh 의 health check 로 확인)
 
-;; SQL 문자열 이스케이프 헬퍼 (v11.1+ bare symbol)
+;; SQL 문자열 이스케이프 (backslash → 이중, single-quote → 이중)
+;; NOTE: bindParams (stdlib-mariadb.ts) 와 동일 수준. NULL byte / 유니코드
+;; 제어문자 완벽 방어는 서버 드라이버의 prepared statement 필요.
 (defn sql-str [v]
   (if (null? v)
     "NULL"
-    (str "'" v "'")))
+    (let [escaped (replace (replace v "\\" "\\\\") "'" "''")]
+      (str "'" escaped "'"))))
 
 (defn sql-num [v]
   (if (null? v) "NULL" (str v)))
