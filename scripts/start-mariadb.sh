@@ -13,14 +13,12 @@ LOG="$HOME/tmp/mariadbd.log"
 
 mkdir -p "$(dirname "$SOCK")" "$(dirname "$LOG")"
 
-# 이미 떠있는지 ping
+# AI-first: 구조화된 한 줄 status 출력 (key=value)
 if mariadb-admin -u root --socket="$SOCK" ping >/dev/null 2>&1; then
-  echo "✅ MariaDB 이미 실행 중 ($SOCK)"
+  echo "mariadb=running sock=$SOCK"
   exit 0
 fi
 
-# 없으면 시작
-echo "🚀 MariaDB 시작..."
 nohup mariadbd-safe \
   --datadir="$DATADIR" \
   --socket="$SOCK" \
@@ -28,15 +26,14 @@ nohup mariadbd-safe \
   > "$LOG" 2>&1 &
 disown
 
-# 최대 15초 대기 (ping)
 for i in $(seq 1 15); do
   sleep 1
   if mariadb-admin -u root --socket="$SOCK" ping >/dev/null 2>&1; then
-    echo "✅ MariaDB 시작 완료 (${i}초)"
+    echo "mariadb=started sock=$SOCK waited=${i}s"
     exit 0
   fi
 done
 
-echo "❌ MariaDB 시작 실패 - 로그 확인: $LOG"
-tail -20 "$LOG" 2>/dev/null
+echo "mariadb=failed log=$LOG" >&2
+tail -20 "$LOG" 2>/dev/null >&2
 exit 1

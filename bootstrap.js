@@ -19775,29 +19775,11 @@ function buildArgs(db, sql) {
   args2.push("--batch", "-e", sql);
   return args2;
 }
-function friendlyError(stderr, sql) {
-  let m = stderr.match(/ERROR 1146[^:]*:\s*(.*)/i);
-  if (m) return `\uD14C\uC774\uBE14\uC774 \uC5C6\uC2B5\uB2C8\uB2E4 \u2014 ${m[1]}`;
-  m = stderr.match(/ERROR 1054[^:]*:\s*(.*)/i);
-  if (m) return `\uC874\uC7AC\uD558\uC9C0 \uC54A\uB294 \uCEEC\uB7FC \u2014 ${m[1]}`;
-  m = stderr.match(/ERROR 1062[^:]*:\s*(.*)/i);
-  if (m) return `\uC911\uBCF5\uB41C \uAC12 (UNIQUE \uC81C\uC57D) \u2014 ${m[1]}`;
-  m = stderr.match(/ERROR 1452[^:]*:\s*(.*)/i);
-  if (m) return `\uC678\uB798\uD0A4 \uC81C\uC57D \uC704\uBC18 \u2014 ${m[1]}`;
-  m = stderr.match(/ERROR 1366[^:]*:\s*Incorrect (\w+) value:\s*'([^']*)'[^`]*`([^`]+)`/i);
-  if (m) return `\uD0C0\uC785 \uBD88\uC77C\uCE58 \u2014 \uCEEC\uB7FC '${m[3]}'\uB294 ${m[1]} \uC778\uB370 '${m[2]}' \uAC00 \uB4E4\uC5B4\uC634`;
-  m = stderr.match(/ERROR 1064[^:]*:\s*(.*)/i);
-  if (m) return `SQL \uAD6C\uBB38 \uC624\uB958 \u2014 ${m[1]}`;
-  if (/ERROR 2002/.test(stderr)) return `MariaDB \uC11C\uBC84\uC5D0 \uC5F0\uACB0\uD560 \uC218 \uC5C6\uC74C (\uB370\uBAAC/\uC18C\uCF13 \uD655\uC778)`;
-  return stderr;
-}
 function runMariadb(db, sql) {
   const r = (0, import_child_process5.spawnSync)("mariadb", buildArgs(db, sql), { timeout: 15e3, encoding: "utf-8" });
-  if (r.error) throw new Error(`mariadb CLI not found or failed: ${r.error.message}`);
+  if (r.error) throw new Error(`mariadb CLI failed: ${r.error.message}`);
   if ((r.status ?? 1) !== 0) {
-    const stderr = r.stderr?.trim() ?? "";
-    const friendly = friendlyError(stderr, sql);
-    throw new Error(`mariadb: ${friendly}`);
+    throw new Error(r.stderr?.trim() ?? `mariadb exit ${r.status}`);
   }
   return r.stdout?.toString() ?? "";
 }
@@ -29382,33 +29364,29 @@ function cmdStdlibDoc(query) {
     }
   }
   if (entries.length === 0) {
-    console.error(`\x1B[33mstdlib \uC18C\uC2A4\uB97C \uCC3E\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4\x1B[0m (${srcDir} \uD655\uC778)`);
+    console.error(JSON.stringify({ error: "stdlib_source_not_found", hint: "run from freelang-v11 dir or set __dirname src/" }));
     process.exit(2);
   }
   const q = query.toLowerCase();
   const exact = entries.filter((e) => e.name === query);
   const partial = entries.filter((e) => e.name.toLowerCase().includes(q) && e.name !== query);
   if (exact.length === 0 && partial.length === 0) {
-    console.error(`\x1B[33m\uCC3E\uC744 \uC218 \uC5C6\uC74C:\x1B[0m '${query}'`);
     const near = entries.map((e) => ({ e, d: levenshtein3(e.name.toLowerCase(), q) })).filter((x) => x.d <= 3).sort((a, b) => a.d - b.d).slice(0, 5);
-    if (near.length > 0) {
-      console.error(`\x1B[2m\uBE44\uC2B7\uD55C \uC774\uB984:\x1B[0m`);
-      for (const { e } of near) console.error(`  ${e.name}  (${e.module})`);
-    }
+    console.log(JSON.stringify({
+      query,
+      found: false,
+      suggestions: near.map(({ e }) => ({ name: e.name, module: e.module }))
+    }));
     process.exit(1);
   }
-  const show = (e) => {
-    console.log(`\x1B[36m${e.name}\x1B[0m  \x1B[2m[${e.module}]\x1B[0m`);
-    console.log(`  params : ${e.params}`);
-    console.log(`  returns: ${e.ret}`);
-    console.log();
-  };
-  for (const e of exact) show(e);
-  if (partial.length > 0) {
-    if (exact.length > 0) console.log(`\x1B[2m\u2500\u2500\u2500 partial matches \u2500\u2500\u2500\x1B[0m`);
-    for (const e of partial.slice(0, 20)) show(e);
-    if (partial.length > 20) console.log(`\x1B[2m... and ${partial.length - 20} more\x1B[0m`);
-  }
+  const trim20 = partial.slice(0, 20);
+  console.log(JSON.stringify({
+    query,
+    found: true,
+    exact: exact.map((e) => ({ name: e.name, module: e.module, params: e.params, returns: e.ret })),
+    partial: trim20.map((e) => ({ name: e.name, module: e.module, params: e.params, returns: e.ret })),
+    partial_truncated: partial.length > 20 ? partial.length - 20 : 0
+  }));
 }
 function levenshtein3(a, b) {
   if (a === b) return 0;
@@ -29608,6 +29586,141 @@ function cmdDoc(docArgs) {
 }
 function cmdBuild(buildArgs2) {
   const isOci = buildArgs2.includes("--oci");
+  const isStatic = buildArgs2.includes("--static");
+  if (isStatic) {
+    let walk = function(dir, routeBase) {
+      const entries = fs15.readdirSync(dir, { withFileTypes: true });
+      for (const e of entries) {
+        const full = path12.join(dir, e.name);
+        if (e.isDirectory()) {
+          if (e.name.startsWith("[") && e.name.endsWith("]")) {
+            console.log(`\x1B[2m  skip (dynamic):\x1B[0m /${path12.relative(absApp, full)}`);
+            continue;
+          }
+          if (e.name === "api") continue;
+          walk(full, routeBase + "/" + e.name);
+        } else if (e.name === "page.fl") {
+          pages.push({ filePath: full, route: routeBase || "/" });
+        }
+      }
+    };
+    const appIdx = buildArgs2.indexOf("--app");
+    const outIdx = buildArgs2.indexOf("--out");
+    const portIdx = buildArgs2.indexOf("--port");
+    const appDir = appIdx !== -1 ? buildArgs2[appIdx + 1] : "app";
+    const outDir = outIdx !== -1 ? buildArgs2[outIdx + 1] : "dist";
+    const port = portIdx !== -1 ? parseInt(buildArgs2[portIdx + 1], 10) : 43099;
+    const absApp = path12.resolve(appDir);
+    const absOut = path12.resolve(outDir);
+    if (!fs15.existsSync(absApp)) {
+      console.error(`\x1B[31m\uC624\uB958\x1B[0m  app \uB514\uB809\uD1A0\uB9AC\uB97C \uCC3E\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4: ${appDir}`);
+      process.exit(1);
+    }
+    console.log(`\x1B[36m[Static Build]\x1B[0m  ${appDir}/ \u2192 ${outDir}/  (port ${port})`);
+    fs15.mkdirSync(absOut, { recursive: true });
+    const pages = [];
+    walk(absApp, "");
+    if (pages.length === 0) {
+      console.warn(`\x1B[33m\uACBD\uACE0\x1B[0m  page.fl \uD30C\uC77C\uC744 \uCC3E\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4 (${appDir}/)`);
+      return;
+    }
+    const { spawn } = require("child_process");
+    const http3 = require("http");
+    const cwdBootstrap = path12.resolve(process.cwd(), "bootstrap.js");
+    const bootstrap = fs15.existsSync(cwdBootstrap) ? cwdBootstrap : path12.resolve(__dirname, "bootstrap.js");
+    const serveProc = spawn(
+      "node",
+      [bootstrap, "serve", "--app", absApp, "--port", String(port)],
+      { stdio: ["ignore", "pipe", "pipe"] }
+    );
+    const waitForServer = async () => {
+      for (let i = 0; i < 30; i++) {
+        const ready = await new Promise((resolve7) => {
+          const req = http3.get(
+            { host: "localhost", port, path: "/", timeout: 500 },
+            (res) => {
+              res.destroy();
+              resolve7(true);
+            }
+          );
+          req.on("error", () => resolve7(false));
+          req.on("timeout", () => {
+            req.destroy();
+            resolve7(false);
+          });
+        });
+        if (ready) return true;
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      return false;
+    };
+    const fetchRoute = (route) => new Promise((resolve7, reject) => {
+      const req = http3.get(
+        { host: "localhost", port, path: route, timeout: 5e3 },
+        (res) => {
+          let buf = "";
+          res.on("data", (c) => {
+            buf += c.toString();
+          });
+          res.on("end", () => {
+            if (res.statusCode && res.statusCode >= 400) {
+              reject(new Error(`HTTP ${res.statusCode}`));
+            } else {
+              resolve7(buf);
+            }
+          });
+        }
+      );
+      req.on("error", reject);
+      req.on("timeout", () => {
+        req.destroy();
+        reject(new Error("timeout"));
+      });
+    });
+    (async () => {
+      const ready = await waitForServer();
+      if (!ready) {
+        console.error(`\x1B[31m\uC624\uB958\x1B[0m  serve \uC11C\uBC84\uAC00 ${port}\uC5D0\uC11C \uC751\uB2F5\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4`);
+        serveProc.kill();
+        process.exit(1);
+      }
+      let ok2 = 0;
+      let fail = 0;
+      for (const p of pages) {
+        try {
+          const html = await fetchRoute(p.route);
+          const outPath = path12.join(absOut, p.route === "/" ? "index.html" : p.route.slice(1) + "/index.html");
+          fs15.mkdirSync(path12.dirname(outPath), { recursive: true });
+          fs15.writeFileSync(outPath, html);
+          console.log(`\x1B[32m\u2713\x1B[0m ${p.route}  \u2192 ${path12.relative(process.cwd(), outPath)}`);
+          ok2++;
+        } catch (err4) {
+          try {
+            const { execSync: execSync2 } = require("child_process");
+            const out = execSync2(`node "${bootstrap}" run "${p.filePath}"`, { encoding: "utf-8" });
+            const m = out.match(/<!DOCTYPE html[\s\S]*?<\/html>/i) || out.match(/<html[\s\S]*?<\/html>/i);
+            if (m) {
+              const outPath = path12.join(absOut, p.route === "/" ? "index.html" : p.route.slice(1) + "/index.html");
+              fs15.mkdirSync(path12.dirname(outPath), { recursive: true });
+              fs15.writeFileSync(outPath, m[0]);
+              console.log(`\x1B[32m\u2713\x1B[0m ${p.route}  \x1B[2m(run fallback)\x1B[0m`);
+              ok2++;
+              continue;
+            }
+          } catch {
+          }
+          console.error(`\x1B[31m\u2717\x1B[0m ${p.route}  (${err4.message})`);
+          fail++;
+        }
+      }
+      serveProc.kill();
+      console.log(`
+\x1B[36m[\uC644\uB8CC]\x1B[0m  ${ok2} pages built, ${fail} failed \u2192 ${outDir}/`);
+      if (fail > 0) process.exit(1);
+      process.exit(0);
+    })();
+    return;
+  }
   if (isOci) {
     const fileIdx = buildArgs2.indexOf("--oci") + 1;
     const appFile = buildArgs2[fileIdx];
@@ -29770,6 +29883,7 @@ function printUsage() {
     "  freelang doc <file.fl>           Markdown \uBB38\uC11C \uC0DD\uC131 \u2192 stdout (Phase 77)",
     "  freelang doc <file.fl> -o out.md \uD30C\uC77C\uB85C \uC800\uC7A5",
     "  freelang doc --dir <dir>         \uB514\uB809\uD1A0\uB9AC \uB0B4 \uBAA8\uB4E0 .fl \uD30C\uC77C \uD1B5\uD569 \uBB38\uC11C\uD654",
+    "  freelang build --static [--app app/] [--out dist/]  \uC815\uC801 HTML export",
     "  freelang build --oci <app.fl> --tag <tag>        Docker \uC5C6\uC774 OCI \uC774\uBBF8\uC9C0 \uBE4C\uB4DC (Phase 8)",
     "  freelang build --oci <app.fl> --tag <tag> --registry <url>  OCI \uBE4C\uB4DC + push",
     "  freelang registry start [--port]  npm \uD638\uD658 \uD328\uD0A4\uC9C0 \uB808\uC9C0\uC2A4\uD2B8\uB9AC \uC2DC\uC791 (Phase 7)",

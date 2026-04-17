@@ -1,26 +1,13 @@
-;; 미용실 관리앱 - FreeLang v11.4 + MariaDB
-;; 신 문법 사용: 1차원 let + bare symbol + defn
+;; 미용실 관리앱 (AI-first, v11.9)
+;; 신 문법: 1차원 let + bare symbol + defn
 
-(println "")
-(println "🚀 미용실 관리앱 v11.4 시작... (MariaDB)")
-(println "")
-
-;; Phase 0: 디렉토리 초기화
-(println "📁 Phase 0: 디렉토리 초기화...")
 (dir_create "data/images")
-(println "✅ /data/images 준비 완료")
-(println "")
 
-;; Phase 1: MariaDB 초기화
-(println "📊 Phase 1: MariaDB 초기화...")
-
-(if (mariadb_health)
-  (println "✅ MariaDB 서버 연결 확인")
-  (println "❌ MariaDB 서버 응답 없음 (socket/port 확인)"))
+(if (not (mariadb_health))
+  (println "mariadb=unreachable"))
 
 (defn init-table [name sql]
-  (mariadb_exec "beauty_salon" sql [])
-  (println (str "  ✓ " name)))
+  (mariadb_exec "beauty_salon" sql []))
 
 (init-table "customers" "CREATE TABLE IF NOT EXISTS customers (
   id INT AUTO_INCREMENT PRIMARY KEY,
@@ -73,8 +60,7 @@
   uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4")
 
-(println "✅ 테이블 5개 준비 완료")
-(println "")
+;; 테이블 준비 완료 (로그 생략, start.sh 의 health check 로 확인)
 
 ;; SQL 문자열 이스케이프 헬퍼 (v11.1+ bare symbol)
 (defn sql-str [v]
@@ -212,11 +198,7 @@
    :reservations (first (mariadb_query "beauty_salon" "SELECT COUNT(*) as count FROM reservations" []))
    :receipts (first (mariadb_query "beauty_salon" "SELECT COUNT(*) as count FROM receipts" []))}))
 
-(println "🎯 라우트 등록 완료")
-(println "  ✅ 고객/예약/POS/분석/이미지")
-(println "")
-
-;; v11.6: 포트는 env.PORT 우선, 없으면 30322 기본
+;; v11.9: 포트는 env.PORT 우선, 없으면 30322 기본
 (defn resolve-port []
   (let [env-port (env_get "PORT")]
     (if (and env-port (> (length env-port) 0))
@@ -224,7 +206,5 @@
       30322)))
 
 (let [port (resolve-port)]
-  (println (str "💾 DB: beauty_salon (MariaDB)"))
-  (println (str "📍 http://localhost:" port))
-  (println "")
+  (println (str "app=listening port=" port " db=beauty_salon"))
   (server_start port))
