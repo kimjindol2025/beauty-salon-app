@@ -79,7 +79,108 @@
 ;; ============================================
 
 (server_get "/" (fn [req]
-  (server_html "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>미용실 v11.4</title><style>body{font-family:sans-serif;margin:2em;background:#f5f5f5;}h1{color:#333;}form{background:white;border:2px dashed #0066cc;padding:2em;border-radius:5px;max-width:500px;margin:1em 0;text-align:center;}#imageInput{display:none;}label{background:#0066cc;color:white;padding:0.8em 2em;border-radius:3px;cursor:pointer;display:inline-block;margin:1em 0;}#preview{margin:1em 0;max-width:100%;border-radius:5px;}button{background:#28a745;color:white;border:none;padding:0.8em 2em;border-radius:3px;cursor:pointer;margin:0.5em;}.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:1em;margin:2em 0;}.img-card{background:white;border:1px solid #ddd;padding:1em;border-radius:5px;text-align:center;box-shadow:0 2px 4px rgba(0,0,0,0.1);}.img-card img{max-width:100%;height:200px;object-fit:cover;border-radius:3px;background:#eee;}menu{list-style:none;padding:0;margin:1em 0;display:flex;flex-wrap:wrap;gap:1em;}menu a{color:#0066cc;text-decoration:none;padding:0.5em 1em;border:1px solid #0066cc;border-radius:3px;}.badge{background:#ff9800;color:white;padding:0.2em 0.6em;border-radius:3px;font-size:0.8em;margin-left:0.5em;}</style></head><body><h1>🚀 미용실 v11.4 <span class=\"badge\">MariaDB</span></h1><h2>📸 사진 업로드</h2><form id=\"uploadForm\"><input type=\"file\" id=\"imageInput\" accept=\"image/*\"><label for=\"imageInput\">📁 사진 선택</label><img id=\"preview\" style=\"display:none\"><button type=\"submit\" id=\"uploadBtn\" style=\"display:none;\">업로드</button><div id=\"status\"></div></form><h2>🖼️ 갤러리</h2><div class=\"gallery\" id=\"gallery\"><p style=\"color:#999;\">아직 사진이 없습니다.</p></div><h2>📋 메뉴</h2><menu><li><a href=\"/api/health\">✓ 상태</a></li><li><a href=\"/api/customers\">👥 고객</a></li><li><a href=\"/api/reservations\">📅 예약</a></li><li><a href=\"/api/receipts\">💳 영수증</a></li><li><a href=\"/api/analytics/today\">📊 매출</a></li></menu><script>const input=document.getElementById('imageInput');const preview=document.getElementById('preview');const uploadBtn=document.getElementById('uploadBtn');const status=document.getElementById('status');input.addEventListener('change',e=>{const file=e.target.files[0];if(file){const r=new FileReader();r.onload=ev=>{preview.src=ev.target.result;preview.style.display='block';uploadBtn.style.display='inline-block';};r.readAsDataURL(file);}});document.getElementById('uploadForm').addEventListener('submit',e=>{e.preventDefault();const file=input.files[0];if(!file)return;const r=new FileReader();r.onload=ev=>{const url=new URL('/api/images/upload',window.location.origin);url.searchParams.set('original_name',file.name);url.searchParams.set('mime_type',file.type);fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:ev.target.result})}).then(r=>r.json()).then(d=>{status.innerHTML='<p style=\"color:green;\">✅ '+d.message+'</p>';input.value='';preview.style.display='none';uploadBtn.style.display='none';loadImages();});};r.readAsDataURL(file);});function loadImages(){fetch('/api/images').then(r=>r.json()).then(imgs=>{const g=document.getElementById('gallery');g.innerHTML='';if(!imgs||imgs.length===0){g.innerHTML='<p style=\"color:#999;\">아직 사진이 없습니다.</p>';return;}imgs.forEach(i=>{const d=document.createElement('div');d.className='img-card';d.innerHTML='<img src=\"/images/'+i.filename+'\"/><p>'+i.original_name+'</p><small>'+i.size+' bytes</small>';g.appendChild(d);});});} loadImages();</script></body></html>")))
+  (server_html "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>미용실 v11.11</title><style>body{font-family:sans-serif;margin:2em;background:#f5f5f5;}h1{color:#333;}form{background:white;border:2px dashed #0066cc;padding:2em;border-radius:5px;max-width:500px;margin:1em 0;text-align:center;}#imageInput{display:none;}label{background:#0066cc;color:white;padding:0.8em 2em;border-radius:3px;cursor:pointer;display:inline-block;margin:1em 0;}#preview{margin:1em 0;max-width:100%;border-radius:5px;}button{background:#28a745;color:white;border:none;padding:0.8em 2em;border-radius:3px;cursor:pointer;margin:0.5em;}button:disabled{opacity:0.5;cursor:not-allowed;}.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:1em;margin:2em 0;}.img-card{background:white;border:1px solid #ddd;padding:1em;border-radius:5px;text-align:center;box-shadow:0 2px 4px rgba(0,0,0,0.1);}.img-card img{max-width:100%;height:200px;object-fit:cover;border-radius:3px;background:#eee;}menu{list-style:none;padding:0;margin:1em 0;display:flex;flex-wrap:wrap;gap:1em;}menu a{color:#0066cc;text-decoration:none;padding:0.5em 1em;border:1px solid #0066cc;border-radius:3px;}.badge{background:#ff9800;color:white;padding:0.2em 0.6em;border-radius:3px;font-size:0.8em;margin-left:0.5em;}</style></head><body><h1>미용실 <span class=\"badge\">MariaDB</span></h1><h2>사진 업로드</h2><form id=\"uploadForm\"><input type=\"file\" id=\"imageInput\" accept=\"image/*\" aria-label=\"이미지 파일 선택\"><label for=\"imageInput\">사진 선택</label><img id=\"preview\" alt=\"미리보기\" style=\"display:none\"><button type=\"submit\" id=\"uploadBtn\" style=\"display:none;\">업로드</button><div id=\"status\" role=\"status\" aria-live=\"polite\"></div></form><h2>갤러리</h2><div class=\"gallery\" id=\"gallery\" role=\"region\" aria-label=\"업로드된 사진 목록\"><p style=\"color:#999;\">아직 사진이 없습니다.</p></div><h2>메뉴</h2><menu><li><a href=\"/api/health\">상태</a></li><li><a href=\"/api/customers\">고객</a></li><li><a href=\"/api/reservations\">예약</a></li><li><a href=\"/api/receipts\">영수증</a></li><li><a href=\"/api/analytics/today\">매출</a></li></menu><script>
+(function(){
+  const input=document.getElementById('imageInput');
+  const preview=document.getElementById('preview');
+  const uploadBtn=document.getElementById('uploadBtn');
+  const statusEl=document.getElementById('status');
+
+  function setStatus(msg,color){
+    statusEl.textContent=msg;
+    statusEl.style.color=color||'inherit';
+  }
+
+  input.addEventListener('change',e=>{
+    const file=e.target.files[0];
+    if(!file) return;
+    const r=new FileReader();
+    r.onload=ev=>{
+      preview.src=ev.target.result;
+      preview.style.display='block';
+      uploadBtn.style.display='inline-block';
+      setStatus('');
+    };
+    r.readAsDataURL(file);
+  });
+
+  document.getElementById('uploadForm').addEventListener('submit',e=>{
+    e.preventDefault();
+    const file=input.files[0];
+    if(!file) return;
+    uploadBtn.disabled=true;
+    setStatus('업로드 중...','#666');
+    const r=new FileReader();
+    r.onerror=()=>{ setStatus('파일 읽기 실패','red'); uploadBtn.disabled=false; };
+    r.onload=ev=>{
+      const url=new URL('/api/images/upload',window.location.origin);
+      url.searchParams.set('original_name',file.name);
+      url.searchParams.set('mime_type',file.type);
+      fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:ev.target.result})})
+        .then(resp=>{
+          if(!resp.ok) throw new Error('HTTP '+resp.status);
+          return resp.json();
+        })
+        .then(d=>{
+          setStatus('업로드 완료: '+(d.message||''),'green');
+          input.value='';
+          preview.style.display='none';
+          uploadBtn.style.display='none';
+          loadImages();
+        })
+        .catch(err=>{
+          setStatus('업로드 실패: '+err.message,'red');
+        })
+        .finally(()=>{ uploadBtn.disabled=false; });
+    };
+    r.readAsDataURL(file);
+  });
+
+  function loadImages(){
+    const g=document.getElementById('gallery');
+    fetch('/api/images')
+      .then(resp=>{
+        if(!resp.ok) throw new Error('HTTP '+resp.status);
+        return resp.json();
+      })
+      .then(imgs=>{
+        g.textContent='';
+        if(!imgs||imgs.length===0){
+          const p=document.createElement('p');
+          p.style.color='#999';
+          p.textContent='아직 사진이 없습니다.';
+          g.appendChild(p);
+          return;
+        }
+        imgs.forEach(i=>{
+          const d=document.createElement('div');
+          d.className='img-card';
+          const img=document.createElement('img');
+          img.src='/images/'+encodeURIComponent(i.filename);
+          img.alt=i.original_name||i.filename;
+          img.loading='lazy';
+          const p=document.createElement('p');
+          p.textContent=i.original_name||i.filename;
+          const s=document.createElement('small');
+          s.textContent=(i.size||0)+' bytes';
+          d.appendChild(img);
+          d.appendChild(p);
+          d.appendChild(s);
+          g.appendChild(d);
+        });
+      })
+      .catch(err=>{
+        g.textContent='';
+        const p=document.createElement('p');
+        p.style.color='red';
+        p.textContent='갤러리 로드 실패: '+err.message;
+        g.appendChild(p);
+      });
+  }
+
+  loadImages();
+})();
+</script></body></html>")))
 
 ;; ============================================
 ;; 이미지 업로드 API
