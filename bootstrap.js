@@ -8,9 +8,6 @@ var __hasOwnProp = Object.prototype.hasOwnProperty;
 var __esm = (fn, res) => function __init() {
   return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
 };
-var __commonJS = (cb, mod) => function __require() {
-  return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
-};
 var __export = (target, all) => {
   for (var name in all)
     __defProp(target, name, { get: all[name], enumerable: true });
@@ -247,18 +244,76 @@ var init_lexer = __esm({
       // Phase 9c: Loop control keywords
       ["repeat", "Repeat" /* Repeat */],
       ["until", "Until" /* Until */],
-      ["while", "While" /* While */]
+      ["while", "While" /* While */],
+      // Phase 11: Web DSL keywords
+      ["PAGE", "Page" /* Page */],
+      ["API", "Api" /* Api */],
+      ["ROUTE", "Route" /* Route */],
+      ["COMPONENT", "Component" /* Component */],
+      ["FORM", "Form" /* Form */],
+      ["STATE", "State" /* State */],
+      ["COMPUTED", "Computed" /* Computed */],
+      ["WATCH", "Watch" /* Watch */],
+      ["METHOD", "Method" /* Method */],
+      ["RENDER", "Render" /* Render */],
+      ["HANDLER", "Handler" /* Handler */],
+      ["VALIDATION", "Validation" /* Validation */],
+      ["LAYOUT", "Layout" /* Layout */],
+      ["MIDDLEWARE", "Middleware" /* Middleware */],
+      ["SUSPENSE", "Suspense" /* Suspense */],
+      ["SLOT", "Slot" /* Slot */],
+      ["METADATA", "Metadata" /* Metadata */],
+      // Phase 11: Enterprise backend keywords
+      ["SERVICE", "Service" /* Service */],
+      ["CONTROLLER", "Controller" /* Controller */],
+      ["GUARD", "Guard" /* Guard */],
+      ["PIPE", "Pipe" /* Pipe */],
+      // Phase 11: Database ORM keywords
+      ["MODEL", "Model" /* Model */],
+      ["QUERY", "Query" /* Query */],
+      ["MIGRATION", "Migration" /* Migration */],
+      ["REPOSITORY", "Repository" /* Repository */],
+      ["DATABASE", "Database" /* Database */],
+      // Phase 11: Cache & Messaging keywords
+      ["CACHE", "Cache" /* Cache */],
+      ["CACHED", "Cached" /* Cached */],
+      ["KAFKA", "Kafka" /* Kafka */],
+      ["PRODUCER", "Producer" /* Producer */],
+      ["CONSUMER", "Consumer" /* Consumer */],
+      ["QUEUE", "Queue" /* Queue */],
+      ["RABBITMQ", "RabbitMQ" /* RabbitMQ */],
+      // Phase 11: Authentication keywords
+      ["JWT", "JWT" /* JWT */],
+      ["OAUTH", "OAuth" /* OAuth */],
+      // Phase 11: Deployment keywords
+      ["DOCKERFILE", "Dockerfile" /* Dockerfile */],
+      ["DOCKER-COMPOSE", "DockerCompose" /* DockerCompose */],
+      ["K8S-DEPLOYMENT", "K8sDeployment" /* K8sDeployment */],
+      ["K8S-SERVICE", "K8sService" /* K8sService */],
+      ["K8S-INGRESS", "K8sIngress" /* K8sIngress */],
+      // Phase 11: Cloud keywords
+      ["AWS", "AWS" /* AWS */],
+      ["AWS-S3", "AwsS3" /* AwsS3 */],
+      ["AWS-LAMBDA", "AwsLambda" /* AwsLambda */],
+      ["AWS-RDS", "AwsRds" /* AwsRds */],
+      ["AWS-SQS", "AwsSqs" /* AwsSqs */],
+      ["GCP", "GCP" /* GCP */],
+      ["GCP-CLOUD-RUN", "GcpCloudRun" /* GcpCloudRun */],
+      ["GCP-BIGQUERY", "GcpBigquery" /* GcpBigquery */],
+      ["AZURE", "Azure" /* Azure */],
+      ["AZURE-FUNCTION", "AzureFunction" /* AzureFunction */],
+      ["AZURE-COSMOS", "AzureCosmos" /* AzureCosmos */]
       // Note: browse, cache are treated as regular symbols, not keywords
     ]);
   }
 });
 
 // src/ast.ts
-function makeLiteral(type, value) {
-  return { kind: "literal", type, value };
+function makeLiteral(type, value, line) {
+  return { kind: "literal", type, value, line };
 }
-function makeVariable(name) {
-  return { kind: "variable", name };
+function makeVariable(name, line) {
+  return { kind: "variable", name, line };
 }
 function makeSExpr(op, args2, line) {
   return { kind: "sexpr", op, args: args2, line };
@@ -313,6 +368,18 @@ function makeCatchClause(handler, pattern, variable) {
 }
 function makeThrowExpression(argument) {
   return { kind: "throw", argument };
+}
+function makePageNode(name, title, route, component, metadata, line) {
+  return { kind: "page", name, title, route, component, metadata, line };
+}
+function makeRouteNode(name, path13, method, handler, middleware, validation, line) {
+  return { kind: "route", name, path: path13, method, handler, middleware, validation, line };
+}
+function makeComponentNode(name, render, state, computed, watch2, methods, slots, line) {
+  return { kind: "component", name, render, state, computed, watch: watch2, methods, slots, line };
+}
+function makeFormNode(name, fields, validation, submit, handlers, line) {
+  return { kind: "form", name, fields, validation, submit, handlers, line };
 }
 function isBlock(node) {
   return node && node.kind === "block";
@@ -415,8 +482,9 @@ var init_parser = __esm({
       "Unterminated string": '\uBB38\uC790\uC5F4\uC774 \uB2EB\uD788\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4. \uB2EB\uB294 " \uB97C \uCD94\uAC00\uD558\uC138\uC694.'
     };
     Parser = class {
+      pos = 0;
+      tokens;
       constructor(tokens) {
-        this.pos = 0;
         this.tokens = tokens;
       }
       parse() {
@@ -425,10 +493,10 @@ var init_parser = __esm({
           if (this.check("EOF" /* EOF */)) break;
           if (this.check("LBracket" /* LBracket */)) {
             const nextIdx = this.pos + 1;
-            const knownBlockTypes = ["FUNC", "INTENT", "PROMPT", "PIPE", "AGENT", "LOAD", "RULE", "MODULE", "TYPECLASS", "INSTANCE", "SERVER", "ROUTE", "MIDDLEWARE", "WEBSOCKET", "ERROR-HANDLER"];
+            const knownBlockTypes = ["FUNC", "INTENT", "PROMPT", "PIPE", "AGENT", "LOAD", "RULE", "MODULE", "TYPECLASS", "INSTANCE", "SERVER", "ROUTE", "MIDDLEWARE", "WEBSOCKET", "ERROR-HANDLER", "PAGE", "COMPONENT", "FORM", "SERVICE", "CONTROLLER", "GUARD", "MODEL", "QUERY", "MIGRATION", "REPOSITORY", "DATABASE", "CACHE", "CACHED", "KAFKA", "PRODUCER", "CONSUMER", "QUEUE", "RABBITMQ", "JWT", "OAUTH", "DOCKERFILE", "DOCKER-COMPOSE", "K8S-DEPLOYMENT", "K8S-SERVICE", "K8S-INGRESS", "AWS", "AWS-S3", "AWS-LAMBDA", "AWS-RDS", "AWS-SQS", "GCP", "GCP-CLOUD-RUN", "GCP-BIGQUERY", "AZURE", "AZURE-FUNCTION", "AZURE-COSMOS"];
             if (nextIdx < this.tokens.length) {
               const nextToken = this.tokens[nextIdx];
-              const isBlockKeyword = nextToken.type === "Module" /* Module */ || nextToken.type === "TypeClass" /* TypeClass */ || nextToken.type === "Instance" /* Instance */;
+              const isBlockKeyword = nextToken.type === "Module" /* Module */ || nextToken.type === "TypeClass" /* TypeClass */ || nextToken.type === "Instance" /* Instance */ || nextToken.type === "Page" /* Page */ || nextToken.type === "Api" /* Api */ || nextToken.type === "Component" /* Component */ || nextToken.type === "Form" /* Form */ || nextToken.type === "Route" /* Route */ || nextToken.type === "Service" /* Service */ || nextToken.type === "Controller" /* Controller */ || nextToken.type === "Guard" /* Guard */ || nextToken.type === "Model" /* Model */ || nextToken.type === "Query" /* Query */ || nextToken.type === "Migration" /* Migration */ || nextToken.type === "Repository" /* Repository */ || nextToken.type === "Database" /* Database */ || nextToken.type === "Cached" /* Cached */ || nextToken.type === "Kafka" /* Kafka */ || nextToken.type === "JWT" /* JWT */ || nextToken.type === "OAuth" /* OAuth */ || nextToken.type === "Dockerfile" /* Dockerfile */ || nextToken.type === "K8sDeployment" /* K8sDeployment */ || nextToken.type === "AWS" /* AWS */ || nextToken.type === "GCP" /* GCP */ || nextToken.type === "Azure" /* Azure */;
               const isKnownBlockType = nextToken.type === "Symbol" /* Symbol */ && knownBlockTypes.includes(nextToken.value.toUpperCase());
               const hasKeywordAfter = nextIdx + 1 < this.tokens.length && (this.tokens[nextIdx + 1].type === "Keyword" /* Keyword */ || this.tokens[nextIdx + 1].type === "Colon" /* Colon */);
               if (isBlockKeyword || isKnownBlockType || hasKeywordAfter) {
@@ -465,6 +533,24 @@ var init_parser = __esm({
           blockType = "TYPECLASS";
         } else if (typeToken.type === "Instance" /* Instance */) {
           blockType = "INSTANCE";
+        } else if (typeToken.type === "Page" /* Page */) {
+          blockType = "PAGE";
+        } else if (typeToken.type === "Api" /* Api */) {
+          blockType = "API";
+        } else if (typeToken.type === "Route" /* Route */) {
+          blockType = "ROUTE";
+        } else if (typeToken.type === "Component" /* Component */) {
+          blockType = "COMPONENT";
+        } else if (typeToken.type === "Form" /* Form */) {
+          blockType = "FORM";
+        } else if (typeToken.type === "Service" /* Service */) {
+          blockType = "SERVICE";
+        } else if (typeToken.type === "Controller" /* Controller */) {
+          blockType = "CONTROLLER";
+        } else if (typeToken.type === "Guard" /* Guard */) {
+          blockType = "GUARD";
+        } else if (typeToken.type === "Model" /* Model */) {
+          blockType = "MODEL";
         } else {
           throw this.error(`Expected block type (symbol or keyword), got ${typeToken.type}`, typeToken);
         }
@@ -577,6 +663,11 @@ var init_parser = __esm({
         if (blockType === "INSTANCE") {
           const block2 = makeBlock(blockType, blockName, fields, blockLine);
           return this.convertBlockToInstance(block2);
+        }
+        const enterpriseBlocks = ["PAGE", "ROUTE", "COMPONENT", "FORM", "SERVICE", "CONTROLLER", "GUARD", "MODEL", "QUERY", "MIGRATION", "REPOSITORY", "DATABASE", "CACHE", "CACHED", "KAFKA", "PRODUCER", "CONSUMER", "QUEUE", "RABBITMQ", "JWT", "OAUTH", "DOCKERFILE", "DOCKER-COMPOSE", "K8S-DEPLOYMENT", "K8S-SERVICE", "K8S-INGRESS", "AWS", "AWS-S3", "AWS-LAMBDA", "AWS-RDS", "AWS-SQS", "GCP", "GCP-CLOUD-RUN", "GCP-BIGQUERY", "AZURE", "AZURE-FUNCTION", "AZURE-COSMOS"];
+        if (enterpriseBlocks.includes(blockType)) {
+          const block2 = makeBlock(blockType, blockName, fields, blockLine);
+          return block2;
         }
         const block = makeBlock(blockType, blockName, fields, blockLine);
         if (blockType === "FUNC" || typeAnnotations.size > 0) {
@@ -721,7 +812,7 @@ var init_parser = __esm({
         }
         if (this.check("Variable" /* Variable */)) {
           const token = this.advance();
-          return makeVariable(token.value);
+          return makeVariable(token.value, token.line);
         }
         if (this.check("Keyword" /* Keyword */)) {
           const token = this.advance();
@@ -744,7 +835,7 @@ var init_parser = __esm({
         }
         if (this.check("LBracket" /* LBracket */)) {
           const nextIdx = this.pos + 1;
-          const knownBlockTypes = ["FUNC", "INTENT", "PROMPT", "PIPE", "AGENT", "LOAD", "RULE", "MODULE", "TYPECLASS", "INSTANCE", "SERVER", "ROUTE", "MIDDLEWARE", "WEBSOCKET", "ERROR-HANDLER"];
+          const knownBlockTypes = ["FUNC", "INTENT", "PROMPT", "PIPE", "AGENT", "LOAD", "RULE", "MODULE", "TYPECLASS", "INSTANCE", "SERVER", "ROUTE", "MIDDLEWARE", "WEBSOCKET", "ERROR-HANDLER", "PAGE", "COMPONENT", "FORM", "SERVICE", "CONTROLLER", "GUARD"];
           if (nextIdx < this.tokens.length && this.tokens[nextIdx].type === "Symbol" /* Symbol */) {
             const potentialType = this.tokens[nextIdx].value;
             const isKnownType = knownBlockTypes.includes(potentialType.toUpperCase());
@@ -762,6 +853,10 @@ var init_parser = __esm({
             }
             throw this.error(`Expected ModuleBlock from parseBlock with MODULE token`, this.peek());
           } else if (nextIdx < this.tokens.length && (this.tokens[nextIdx].type === "TypeClass" /* TypeClass */ || this.tokens[nextIdx].type === "Instance" /* Instance */)) {
+            return this.parseBlock();
+          } else if (nextIdx < this.tokens.length && (this.tokens[nextIdx].type === "Page" /* Page */ || this.tokens[nextIdx].type === "Api" /* Api */ || this.tokens[nextIdx].type === "Component" /* Component */ || this.tokens[nextIdx].type === "Form" /* Form */ || this.tokens[nextIdx].type === "Route" /* Route */)) {
+            return this.parseBlock();
+          } else if (nextIdx < this.tokens.length && (this.tokens[nextIdx].type === "Service" /* Service */ || this.tokens[nextIdx].type === "Controller" /* Controller */ || this.tokens[nextIdx].type === "Guard" /* Guard */ || this.tokens[nextIdx].type === "Model" /* Model */ || this.tokens[nextIdx].type === "Query" /* Query */ || this.tokens[nextIdx].type === "Migration" /* Migration */ || this.tokens[nextIdx].type === "Repository" /* Repository */ || this.tokens[nextIdx].type === "Database" /* Database */ || this.tokens[nextIdx].type === "Cached" /* Cached */ || this.tokens[nextIdx].type === "Kafka" /* Kafka */ || this.tokens[nextIdx].type === "Producer" /* Producer */ || this.tokens[nextIdx].type === "Consumer" /* Consumer */ || this.tokens[nextIdx].type === "Queue" /* Queue */ || this.tokens[nextIdx].type === "RabbitMQ" /* RabbitMQ */ || this.tokens[nextIdx].type === "JWT" /* JWT */ || this.tokens[nextIdx].type === "OAuth" /* OAuth */ || this.tokens[nextIdx].type === "Dockerfile" /* Dockerfile */ || this.tokens[nextIdx].type === "DockerCompose" /* DockerCompose */ || this.tokens[nextIdx].type === "K8sDeployment" /* K8sDeployment */ || this.tokens[nextIdx].type === "K8sService" /* K8sService */ || this.tokens[nextIdx].type === "K8sIngress" /* K8sIngress */ || this.tokens[nextIdx].type === "AWS" /* AWS */ || this.tokens[nextIdx].type === "GCP" /* GCP */ || this.tokens[nextIdx].type === "Azure" /* Azure */)) {
             return this.parseBlock();
           } else {
             return this.parseArray();
@@ -2118,6 +2213,162 @@ var init_parser = __esm({
           }
         };
       }
+      // Phase 11: Parse PAGE block - [PAGE name :path "/" :render "<h1>...</h1>" :title "..." :component ComponentName]
+      parsePage(name, fields, line) {
+        const path13 = this.extractStringField(fields, "path");
+        const title = this.extractStringField(fields, "title");
+        const render = this.extractStringField(fields, "render");
+        const component = this.extractSymbolField(fields, "component");
+        const metadata = this.extractMapField(fields, "metadata");
+        const pageNode = makePageNode(name, title, path13, component, metadata, line);
+        if (render) {
+          pageNode.fields = pageNode.fields || /* @__PURE__ */ new Map();
+          pageNode.fields.set("render", { kind: "literal", type: "string", value: render });
+        }
+        return pageNode;
+      }
+      // Phase 11: Parse ROUTE block - [ROUTE name :path "/api/users/:id" :method "GET" :handler handlerName]
+      parseRoute(name, fields, line) {
+        const path13 = this.extractStringField(fields, "path");
+        const method = this.extractStringField(fields, "method");
+        const handler = this.extractSymbolField(fields, "handler");
+        const middleware = this.extractSymbolArrayField(fields, "middleware");
+        const validation = this.extractSymbolField(fields, "validation");
+        return makeRouteNode(name, path13, method, handler, middleware, validation, line);
+      }
+      // Phase 11: Parse COMPONENT block - [COMPONENT name :render renderFn :state stateName :methods [...]]
+      parseComponent(name, fields, line) {
+        const render = this.extractSymbolField(fields, "render");
+        const state = this.extractSymbolField(fields, "state");
+        const computed = this.extractSymbolArrayField(fields, "computed");
+        const watch2 = this.extractWatchField(fields, "watch");
+        const methods = this.extractMethodsField(fields, "methods");
+        const slots = this.extractSymbolArrayField(fields, "slots");
+        return makeComponentNode(name, render, state, computed, watch2, methods, slots, line);
+      }
+      // Phase 11: Parse FORM block - [FORM name :fields [...] :validation validationFn :submit submitFn]
+      parseForm(name, fields, line) {
+        const formFields = this.extractMapField(fields, "fields");
+        const validation = this.extractSymbolField(fields, "validation");
+        const submit = this.extractSymbolField(fields, "submit");
+        const handlers = this.extractHandlersField(fields, "handlers");
+        return makeFormNode(name, formFields, validation, submit, handlers, line);
+      }
+      // Helper: Extract string field from block fields
+      extractStringField(fields, key) {
+        const value = fields.get(key);
+        if (!value) return void 0;
+        if (Array.isArray(value)) {
+          const first = value[0];
+          if (first.kind === "literal" && first.type === "string") {
+            return first.value;
+          }
+        } else if (value.kind === "literal" && value.type === "string") {
+          return value.value;
+        }
+        return void 0;
+      }
+      // Helper: Extract symbol field from block fields
+      extractSymbolField(fields, key) {
+        const value = fields.get(key);
+        if (!value) return void 0;
+        if (Array.isArray(value)) {
+          const first = value[0];
+          if (first.kind === "literal" && first.type === "symbol") {
+            return first.value;
+          }
+        } else if (value.kind === "literal" && value.type === "symbol") {
+          return value.value;
+        }
+        return void 0;
+      }
+      // Helper: Extract array of symbols from block fields
+      extractSymbolArrayField(fields, key) {
+        const value = fields.get(key);
+        if (!value) return void 0;
+        const items = [];
+        let arrayItems = [];
+        if (Array.isArray(value)) {
+          arrayItems = value;
+        } else if (value.kind === "block" && value.type === "Array") {
+          const innerItems = value.fields?.get("items");
+          if (Array.isArray(innerItems)) {
+            arrayItems = innerItems;
+          }
+        }
+        for (const item of arrayItems) {
+          if (item.kind === "literal" && item.type === "symbol") {
+            items.push(item.value);
+          }
+        }
+        return items.length > 0 ? items : void 0;
+      }
+      // Helper: Extract map field from block fields
+      extractMapField(fields, key) {
+        const value = fields.get(key);
+        if (!value) return void 0;
+        const result = /* @__PURE__ */ new Map();
+        if (value.kind === "block" && value.type === "Map") {
+          const innerFields = value.fields;
+          if (innerFields) {
+            for (const [k, v] of innerFields) {
+              result.set(k, v);
+            }
+          }
+        }
+        return result.size > 0 ? result : void 0;
+      }
+      // Helper: Extract watch field from block fields (map of property names to handler names)
+      extractWatchField(fields, key) {
+        const value = fields.get(key);
+        if (!value) return void 0;
+        const result = /* @__PURE__ */ new Map();
+        if (value.kind === "block" && value.type === "Map") {
+          const innerFields = value.fields;
+          if (innerFields) {
+            for (const [k, v] of innerFields) {
+              if (v.kind === "literal" && v.type === "symbol") {
+                result.set(k, v.value);
+              }
+            }
+          }
+        }
+        return result.size > 0 ? result : void 0;
+      }
+      // Helper: Extract methods field from block fields (map of method names to function names)
+      extractMethodsField(fields, key) {
+        const value = fields.get(key);
+        if (!value) return void 0;
+        const result = /* @__PURE__ */ new Map();
+        if (value.kind === "block" && value.type === "Map") {
+          const innerFields = value.fields;
+          if (innerFields) {
+            for (const [k, v] of innerFields) {
+              if (v.kind === "literal" && v.type === "symbol") {
+                result.set(k, v.value);
+              }
+            }
+          }
+        }
+        return result.size > 0 ? result : void 0;
+      }
+      // Helper: Extract handlers field from block fields (map of event names to handler names)
+      extractHandlersField(fields, key) {
+        const value = fields.get(key);
+        if (!value) return void 0;
+        const result = /* @__PURE__ */ new Map();
+        if (value.kind === "block" && value.type === "Map") {
+          const innerFields = value.fields;
+          if (innerFields) {
+            for (const [k, v] of innerFields) {
+              if (v.kind === "literal" && v.type === "symbol") {
+                result.set(k, v.value);
+              }
+            }
+          }
+        }
+        return result.size > 0 ? result : void 0;
+      }
       // Helper: Get reasoning stage name from token
       getReasoningStageName(token) {
         if (token.type === "Observe" /* Observe */) return "observe";
@@ -2135,3622 +2386,6 @@ var init_parser = __esm({
         return null;
       }
     };
-  }
-});
-
-// node_modules/ws/lib/constants.js
-var require_constants = __commonJS({
-  "node_modules/ws/lib/constants.js"(exports2, module2) {
-    "use strict";
-    var BINARY_TYPES = ["nodebuffer", "arraybuffer", "fragments"];
-    var hasBlob = typeof Blob !== "undefined";
-    if (hasBlob) BINARY_TYPES.push("blob");
-    module2.exports = {
-      BINARY_TYPES,
-      CLOSE_TIMEOUT: 3e4,
-      EMPTY_BUFFER: Buffer.alloc(0),
-      GUID: "258EAFA5-E914-47DA-95CA-C5AB0DC85B11",
-      hasBlob,
-      kForOnEventAttribute: /* @__PURE__ */ Symbol("kIsForOnEventAttribute"),
-      kListener: /* @__PURE__ */ Symbol("kListener"),
-      kStatusCode: /* @__PURE__ */ Symbol("status-code"),
-      kWebSocket: /* @__PURE__ */ Symbol("websocket"),
-      NOOP: () => {
-      }
-    };
-  }
-});
-
-// node_modules/ws/lib/buffer-util.js
-var require_buffer_util = __commonJS({
-  "node_modules/ws/lib/buffer-util.js"(exports2, module2) {
-    "use strict";
-    var { EMPTY_BUFFER } = require_constants();
-    var FastBuffer = Buffer[Symbol.species];
-    function concat(list, totalLength) {
-      if (list.length === 0) return EMPTY_BUFFER;
-      if (list.length === 1) return list[0];
-      const target = Buffer.allocUnsafe(totalLength);
-      let offset = 0;
-      for (let i = 0; i < list.length; i++) {
-        const buf = list[i];
-        target.set(buf, offset);
-        offset += buf.length;
-      }
-      if (offset < totalLength) {
-        return new FastBuffer(target.buffer, target.byteOffset, offset);
-      }
-      return target;
-    }
-    function _mask(source, mask, output, offset, length) {
-      for (let i = 0; i < length; i++) {
-        output[offset + i] = source[i] ^ mask[i & 3];
-      }
-    }
-    function _unmask(buffer, mask) {
-      for (let i = 0; i < buffer.length; i++) {
-        buffer[i] ^= mask[i & 3];
-      }
-    }
-    function toArrayBuffer(buf) {
-      if (buf.length === buf.buffer.byteLength) {
-        return buf.buffer;
-      }
-      return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length);
-    }
-    function toBuffer(data) {
-      toBuffer.readOnly = true;
-      if (Buffer.isBuffer(data)) return data;
-      let buf;
-      if (data instanceof ArrayBuffer) {
-        buf = new FastBuffer(data);
-      } else if (ArrayBuffer.isView(data)) {
-        buf = new FastBuffer(data.buffer, data.byteOffset, data.byteLength);
-      } else {
-        buf = Buffer.from(data);
-        toBuffer.readOnly = false;
-      }
-      return buf;
-    }
-    module2.exports = {
-      concat,
-      mask: _mask,
-      toArrayBuffer,
-      toBuffer,
-      unmask: _unmask
-    };
-    if (!process.env.WS_NO_BUFFER_UTIL) {
-      try {
-        const bufferUtil = require("bufferutil");
-        module2.exports.mask = function(source, mask, output, offset, length) {
-          if (length < 48) _mask(source, mask, output, offset, length);
-          else bufferUtil.mask(source, mask, output, offset, length);
-        };
-        module2.exports.unmask = function(buffer, mask) {
-          if (buffer.length < 32) _unmask(buffer, mask);
-          else bufferUtil.unmask(buffer, mask);
-        };
-      } catch (e) {
-      }
-    }
-  }
-});
-
-// node_modules/ws/lib/limiter.js
-var require_limiter = __commonJS({
-  "node_modules/ws/lib/limiter.js"(exports2, module2) {
-    "use strict";
-    var kDone = /* @__PURE__ */ Symbol("kDone");
-    var kRun = /* @__PURE__ */ Symbol("kRun");
-    var Limiter = class {
-      /**
-       * Creates a new `Limiter`.
-       *
-       * @param {Number} [concurrency=Infinity] The maximum number of jobs allowed
-       *     to run concurrently
-       */
-      constructor(concurrency) {
-        this[kDone] = () => {
-          this.pending--;
-          this[kRun]();
-        };
-        this.concurrency = concurrency || Infinity;
-        this.jobs = [];
-        this.pending = 0;
-      }
-      /**
-       * Adds a job to the queue.
-       *
-       * @param {Function} job The job to run
-       * @public
-       */
-      add(job) {
-        this.jobs.push(job);
-        this[kRun]();
-      }
-      /**
-       * Removes a job from the queue and runs it if possible.
-       *
-       * @private
-       */
-      [kRun]() {
-        if (this.pending === this.concurrency) return;
-        if (this.jobs.length) {
-          const job = this.jobs.shift();
-          this.pending++;
-          job(this[kDone]);
-        }
-      }
-    };
-    module2.exports = Limiter;
-  }
-});
-
-// node_modules/ws/lib/permessage-deflate.js
-var require_permessage_deflate = __commonJS({
-  "node_modules/ws/lib/permessage-deflate.js"(exports2, module2) {
-    "use strict";
-    var zlib = require("zlib");
-    var bufferUtil = require_buffer_util();
-    var Limiter = require_limiter();
-    var { kStatusCode } = require_constants();
-    var FastBuffer = Buffer[Symbol.species];
-    var TRAILER = Buffer.from([0, 0, 255, 255]);
-    var kPerMessageDeflate = /* @__PURE__ */ Symbol("permessage-deflate");
-    var kTotalLength = /* @__PURE__ */ Symbol("total-length");
-    var kCallback = /* @__PURE__ */ Symbol("callback");
-    var kBuffers = /* @__PURE__ */ Symbol("buffers");
-    var kError = /* @__PURE__ */ Symbol("error");
-    var zlibLimiter;
-    var PerMessageDeflate2 = class {
-      /**
-       * Creates a PerMessageDeflate instance.
-       *
-       * @param {Object} [options] Configuration options
-       * @param {(Boolean|Number)} [options.clientMaxWindowBits] Advertise support
-       *     for, or request, a custom client window size
-       * @param {Boolean} [options.clientNoContextTakeover=false] Advertise/
-       *     acknowledge disabling of client context takeover
-       * @param {Number} [options.concurrencyLimit=10] The number of concurrent
-       *     calls to zlib
-       * @param {Boolean} [options.isServer=false] Create the instance in either
-       *     server or client mode
-       * @param {Number} [options.maxPayload=0] The maximum allowed message length
-       * @param {(Boolean|Number)} [options.serverMaxWindowBits] Request/confirm the
-       *     use of a custom server window size
-       * @param {Boolean} [options.serverNoContextTakeover=false] Request/accept
-       *     disabling of server context takeover
-       * @param {Number} [options.threshold=1024] Size (in bytes) below which
-       *     messages should not be compressed if context takeover is disabled
-       * @param {Object} [options.zlibDeflateOptions] Options to pass to zlib on
-       *     deflate
-       * @param {Object} [options.zlibInflateOptions] Options to pass to zlib on
-       *     inflate
-       */
-      constructor(options) {
-        this._options = options || {};
-        this._threshold = this._options.threshold !== void 0 ? this._options.threshold : 1024;
-        this._maxPayload = this._options.maxPayload | 0;
-        this._isServer = !!this._options.isServer;
-        this._deflate = null;
-        this._inflate = null;
-        this.params = null;
-        if (!zlibLimiter) {
-          const concurrency = this._options.concurrencyLimit !== void 0 ? this._options.concurrencyLimit : 10;
-          zlibLimiter = new Limiter(concurrency);
-        }
-      }
-      /**
-       * @type {String}
-       */
-      static get extensionName() {
-        return "permessage-deflate";
-      }
-      /**
-       * Create an extension negotiation offer.
-       *
-       * @return {Object} Extension parameters
-       * @public
-       */
-      offer() {
-        const params = {};
-        if (this._options.serverNoContextTakeover) {
-          params.server_no_context_takeover = true;
-        }
-        if (this._options.clientNoContextTakeover) {
-          params.client_no_context_takeover = true;
-        }
-        if (this._options.serverMaxWindowBits) {
-          params.server_max_window_bits = this._options.serverMaxWindowBits;
-        }
-        if (this._options.clientMaxWindowBits) {
-          params.client_max_window_bits = this._options.clientMaxWindowBits;
-        } else if (this._options.clientMaxWindowBits == null) {
-          params.client_max_window_bits = true;
-        }
-        return params;
-      }
-      /**
-       * Accept an extension negotiation offer/response.
-       *
-       * @param {Array} configurations The extension negotiation offers/reponse
-       * @return {Object} Accepted configuration
-       * @public
-       */
-      accept(configurations) {
-        configurations = this.normalizeParams(configurations);
-        this.params = this._isServer ? this.acceptAsServer(configurations) : this.acceptAsClient(configurations);
-        return this.params;
-      }
-      /**
-       * Releases all resources used by the extension.
-       *
-       * @public
-       */
-      cleanup() {
-        if (this._inflate) {
-          this._inflate.close();
-          this._inflate = null;
-        }
-        if (this._deflate) {
-          const callback = this._deflate[kCallback];
-          this._deflate.close();
-          this._deflate = null;
-          if (callback) {
-            callback(
-              new Error(
-                "The deflate stream was closed while data was being processed"
-              )
-            );
-          }
-        }
-      }
-      /**
-       *  Accept an extension negotiation offer.
-       *
-       * @param {Array} offers The extension negotiation offers
-       * @return {Object} Accepted configuration
-       * @private
-       */
-      acceptAsServer(offers) {
-        const opts = this._options;
-        const accepted = offers.find((params) => {
-          if (opts.serverNoContextTakeover === false && params.server_no_context_takeover || params.server_max_window_bits && (opts.serverMaxWindowBits === false || typeof opts.serverMaxWindowBits === "number" && opts.serverMaxWindowBits > params.server_max_window_bits) || typeof opts.clientMaxWindowBits === "number" && !params.client_max_window_bits) {
-            return false;
-          }
-          return true;
-        });
-        if (!accepted) {
-          throw new Error("None of the extension offers can be accepted");
-        }
-        if (opts.serverNoContextTakeover) {
-          accepted.server_no_context_takeover = true;
-        }
-        if (opts.clientNoContextTakeover) {
-          accepted.client_no_context_takeover = true;
-        }
-        if (typeof opts.serverMaxWindowBits === "number") {
-          accepted.server_max_window_bits = opts.serverMaxWindowBits;
-        }
-        if (typeof opts.clientMaxWindowBits === "number") {
-          accepted.client_max_window_bits = opts.clientMaxWindowBits;
-        } else if (accepted.client_max_window_bits === true || opts.clientMaxWindowBits === false) {
-          delete accepted.client_max_window_bits;
-        }
-        return accepted;
-      }
-      /**
-       * Accept the extension negotiation response.
-       *
-       * @param {Array} response The extension negotiation response
-       * @return {Object} Accepted configuration
-       * @private
-       */
-      acceptAsClient(response) {
-        const params = response[0];
-        if (this._options.clientNoContextTakeover === false && params.client_no_context_takeover) {
-          throw new Error('Unexpected parameter "client_no_context_takeover"');
-        }
-        if (!params.client_max_window_bits) {
-          if (typeof this._options.clientMaxWindowBits === "number") {
-            params.client_max_window_bits = this._options.clientMaxWindowBits;
-          }
-        } else if (this._options.clientMaxWindowBits === false || typeof this._options.clientMaxWindowBits === "number" && params.client_max_window_bits > this._options.clientMaxWindowBits) {
-          throw new Error(
-            'Unexpected or invalid parameter "client_max_window_bits"'
-          );
-        }
-        return params;
-      }
-      /**
-       * Normalize parameters.
-       *
-       * @param {Array} configurations The extension negotiation offers/reponse
-       * @return {Array} The offers/response with normalized parameters
-       * @private
-       */
-      normalizeParams(configurations) {
-        configurations.forEach((params) => {
-          Object.keys(params).forEach((key) => {
-            let value = params[key];
-            if (value.length > 1) {
-              throw new Error(`Parameter "${key}" must have only a single value`);
-            }
-            value = value[0];
-            if (key === "client_max_window_bits") {
-              if (value !== true) {
-                const num = +value;
-                if (!Number.isInteger(num) || num < 8 || num > 15) {
-                  throw new TypeError(
-                    `Invalid value for parameter "${key}": ${value}`
-                  );
-                }
-                value = num;
-              } else if (!this._isServer) {
-                throw new TypeError(
-                  `Invalid value for parameter "${key}": ${value}`
-                );
-              }
-            } else if (key === "server_max_window_bits") {
-              const num = +value;
-              if (!Number.isInteger(num) || num < 8 || num > 15) {
-                throw new TypeError(
-                  `Invalid value for parameter "${key}": ${value}`
-                );
-              }
-              value = num;
-            } else if (key === "client_no_context_takeover" || key === "server_no_context_takeover") {
-              if (value !== true) {
-                throw new TypeError(
-                  `Invalid value for parameter "${key}": ${value}`
-                );
-              }
-            } else {
-              throw new Error(`Unknown parameter "${key}"`);
-            }
-            params[key] = value;
-          });
-        });
-        return configurations;
-      }
-      /**
-       * Decompress data. Concurrency limited.
-       *
-       * @param {Buffer} data Compressed data
-       * @param {Boolean} fin Specifies whether or not this is the last fragment
-       * @param {Function} callback Callback
-       * @public
-       */
-      decompress(data, fin, callback) {
-        zlibLimiter.add((done) => {
-          this._decompress(data, fin, (err4, result) => {
-            done();
-            callback(err4, result);
-          });
-        });
-      }
-      /**
-       * Compress data. Concurrency limited.
-       *
-       * @param {(Buffer|String)} data Data to compress
-       * @param {Boolean} fin Specifies whether or not this is the last fragment
-       * @param {Function} callback Callback
-       * @public
-       */
-      compress(data, fin, callback) {
-        zlibLimiter.add((done) => {
-          this._compress(data, fin, (err4, result) => {
-            done();
-            callback(err4, result);
-          });
-        });
-      }
-      /**
-       * Decompress data.
-       *
-       * @param {Buffer} data Compressed data
-       * @param {Boolean} fin Specifies whether or not this is the last fragment
-       * @param {Function} callback Callback
-       * @private
-       */
-      _decompress(data, fin, callback) {
-        const endpoint = this._isServer ? "client" : "server";
-        if (!this._inflate) {
-          const key = `${endpoint}_max_window_bits`;
-          const windowBits = typeof this.params[key] !== "number" ? zlib.Z_DEFAULT_WINDOWBITS : this.params[key];
-          this._inflate = zlib.createInflateRaw({
-            ...this._options.zlibInflateOptions,
-            windowBits
-          });
-          this._inflate[kPerMessageDeflate] = this;
-          this._inflate[kTotalLength] = 0;
-          this._inflate[kBuffers] = [];
-          this._inflate.on("error", inflateOnError);
-          this._inflate.on("data", inflateOnData);
-        }
-        this._inflate[kCallback] = callback;
-        this._inflate.write(data);
-        if (fin) this._inflate.write(TRAILER);
-        this._inflate.flush(() => {
-          const err4 = this._inflate[kError];
-          if (err4) {
-            this._inflate.close();
-            this._inflate = null;
-            callback(err4);
-            return;
-          }
-          const data2 = bufferUtil.concat(
-            this._inflate[kBuffers],
-            this._inflate[kTotalLength]
-          );
-          if (this._inflate._readableState.endEmitted) {
-            this._inflate.close();
-            this._inflate = null;
-          } else {
-            this._inflate[kTotalLength] = 0;
-            this._inflate[kBuffers] = [];
-            if (fin && this.params[`${endpoint}_no_context_takeover`]) {
-              this._inflate.reset();
-            }
-          }
-          callback(null, data2);
-        });
-      }
-      /**
-       * Compress data.
-       *
-       * @param {(Buffer|String)} data Data to compress
-       * @param {Boolean} fin Specifies whether or not this is the last fragment
-       * @param {Function} callback Callback
-       * @private
-       */
-      _compress(data, fin, callback) {
-        const endpoint = this._isServer ? "server" : "client";
-        if (!this._deflate) {
-          const key = `${endpoint}_max_window_bits`;
-          const windowBits = typeof this.params[key] !== "number" ? zlib.Z_DEFAULT_WINDOWBITS : this.params[key];
-          this._deflate = zlib.createDeflateRaw({
-            ...this._options.zlibDeflateOptions,
-            windowBits
-          });
-          this._deflate[kTotalLength] = 0;
-          this._deflate[kBuffers] = [];
-          this._deflate.on("data", deflateOnData);
-        }
-        this._deflate[kCallback] = callback;
-        this._deflate.write(data);
-        this._deflate.flush(zlib.Z_SYNC_FLUSH, () => {
-          if (!this._deflate) {
-            return;
-          }
-          let data2 = bufferUtil.concat(
-            this._deflate[kBuffers],
-            this._deflate[kTotalLength]
-          );
-          if (fin) {
-            data2 = new FastBuffer(data2.buffer, data2.byteOffset, data2.length - 4);
-          }
-          this._deflate[kCallback] = null;
-          this._deflate[kTotalLength] = 0;
-          this._deflate[kBuffers] = [];
-          if (fin && this.params[`${endpoint}_no_context_takeover`]) {
-            this._deflate.reset();
-          }
-          callback(null, data2);
-        });
-      }
-    };
-    module2.exports = PerMessageDeflate2;
-    function deflateOnData(chunk) {
-      this[kBuffers].push(chunk);
-      this[kTotalLength] += chunk.length;
-    }
-    function inflateOnData(chunk) {
-      this[kTotalLength] += chunk.length;
-      if (this[kPerMessageDeflate]._maxPayload < 1 || this[kTotalLength] <= this[kPerMessageDeflate]._maxPayload) {
-        this[kBuffers].push(chunk);
-        return;
-      }
-      this[kError] = new RangeError("Max payload size exceeded");
-      this[kError].code = "WS_ERR_UNSUPPORTED_MESSAGE_LENGTH";
-      this[kError][kStatusCode] = 1009;
-      this.removeListener("data", inflateOnData);
-      this.reset();
-    }
-    function inflateOnError(err4) {
-      this[kPerMessageDeflate]._inflate = null;
-      if (this[kError]) {
-        this[kCallback](this[kError]);
-        return;
-      }
-      err4[kStatusCode] = 1007;
-      this[kCallback](err4);
-    }
-  }
-});
-
-// node_modules/ws/lib/validation.js
-var require_validation = __commonJS({
-  "node_modules/ws/lib/validation.js"(exports2, module2) {
-    "use strict";
-    var { isUtf8 } = require("buffer");
-    var { hasBlob } = require_constants();
-    var tokenChars = [
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      // 0 - 15
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      // 16 - 31
-      0,
-      1,
-      0,
-      1,
-      1,
-      1,
-      1,
-      1,
-      0,
-      0,
-      1,
-      1,
-      0,
-      1,
-      1,
-      0,
-      // 32 - 47
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      // 48 - 63
-      0,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      // 64 - 79
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      0,
-      0,
-      0,
-      1,
-      1,
-      // 80 - 95
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      // 96 - 111
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      0,
-      1,
-      0,
-      1,
-      0
-      // 112 - 127
-    ];
-    function isValidStatusCode(code) {
-      return code >= 1e3 && code <= 1014 && code !== 1004 && code !== 1005 && code !== 1006 || code >= 3e3 && code <= 4999;
-    }
-    function _isValidUTF8(buf) {
-      const len = buf.length;
-      let i = 0;
-      while (i < len) {
-        if ((buf[i] & 128) === 0) {
-          i++;
-        } else if ((buf[i] & 224) === 192) {
-          if (i + 1 === len || (buf[i + 1] & 192) !== 128 || (buf[i] & 254) === 192) {
-            return false;
-          }
-          i += 2;
-        } else if ((buf[i] & 240) === 224) {
-          if (i + 2 >= len || (buf[i + 1] & 192) !== 128 || (buf[i + 2] & 192) !== 128 || buf[i] === 224 && (buf[i + 1] & 224) === 128 || // Overlong
-          buf[i] === 237 && (buf[i + 1] & 224) === 160) {
-            return false;
-          }
-          i += 3;
-        } else if ((buf[i] & 248) === 240) {
-          if (i + 3 >= len || (buf[i + 1] & 192) !== 128 || (buf[i + 2] & 192) !== 128 || (buf[i + 3] & 192) !== 128 || buf[i] === 240 && (buf[i + 1] & 240) === 128 || // Overlong
-          buf[i] === 244 && buf[i + 1] > 143 || buf[i] > 244) {
-            return false;
-          }
-          i += 4;
-        } else {
-          return false;
-        }
-      }
-      return true;
-    }
-    function isBlob(value) {
-      return hasBlob && typeof value === "object" && typeof value.arrayBuffer === "function" && typeof value.type === "string" && typeof value.stream === "function" && (value[Symbol.toStringTag] === "Blob" || value[Symbol.toStringTag] === "File");
-    }
-    module2.exports = {
-      isBlob,
-      isValidStatusCode,
-      isValidUTF8: _isValidUTF8,
-      tokenChars
-    };
-    if (isUtf8) {
-      module2.exports.isValidUTF8 = function(buf) {
-        return buf.length < 24 ? _isValidUTF8(buf) : isUtf8(buf);
-      };
-    } else if (!process.env.WS_NO_UTF_8_VALIDATE) {
-      try {
-        const isValidUTF8 = require("utf-8-validate");
-        module2.exports.isValidUTF8 = function(buf) {
-          return buf.length < 32 ? _isValidUTF8(buf) : isValidUTF8(buf);
-        };
-      } catch (e) {
-      }
-    }
-  }
-});
-
-// node_modules/ws/lib/receiver.js
-var require_receiver = __commonJS({
-  "node_modules/ws/lib/receiver.js"(exports2, module2) {
-    "use strict";
-    var { Writable } = require("stream");
-    var PerMessageDeflate2 = require_permessage_deflate();
-    var {
-      BINARY_TYPES,
-      EMPTY_BUFFER,
-      kStatusCode,
-      kWebSocket
-    } = require_constants();
-    var { concat, toArrayBuffer, unmask } = require_buffer_util();
-    var { isValidStatusCode, isValidUTF8 } = require_validation();
-    var FastBuffer = Buffer[Symbol.species];
-    var GET_INFO = 0;
-    var GET_PAYLOAD_LENGTH_16 = 1;
-    var GET_PAYLOAD_LENGTH_64 = 2;
-    var GET_MASK = 3;
-    var GET_DATA = 4;
-    var INFLATING = 5;
-    var DEFER_EVENT = 6;
-    var Receiver2 = class extends Writable {
-      /**
-       * Creates a Receiver instance.
-       *
-       * @param {Object} [options] Options object
-       * @param {Boolean} [options.allowSynchronousEvents=true] Specifies whether
-       *     any of the `'message'`, `'ping'`, and `'pong'` events can be emitted
-       *     multiple times in the same tick
-       * @param {String} [options.binaryType=nodebuffer] The type for binary data
-       * @param {Object} [options.extensions] An object containing the negotiated
-       *     extensions
-       * @param {Boolean} [options.isServer=false] Specifies whether to operate in
-       *     client or server mode
-       * @param {Number} [options.maxPayload=0] The maximum allowed message length
-       * @param {Boolean} [options.skipUTF8Validation=false] Specifies whether or
-       *     not to skip UTF-8 validation for text and close messages
-       */
-      constructor(options = {}) {
-        super();
-        this._allowSynchronousEvents = options.allowSynchronousEvents !== void 0 ? options.allowSynchronousEvents : true;
-        this._binaryType = options.binaryType || BINARY_TYPES[0];
-        this._extensions = options.extensions || {};
-        this._isServer = !!options.isServer;
-        this._maxPayload = options.maxPayload | 0;
-        this._skipUTF8Validation = !!options.skipUTF8Validation;
-        this[kWebSocket] = void 0;
-        this._bufferedBytes = 0;
-        this._buffers = [];
-        this._compressed = false;
-        this._payloadLength = 0;
-        this._mask = void 0;
-        this._fragmented = 0;
-        this._masked = false;
-        this._fin = false;
-        this._opcode = 0;
-        this._totalPayloadLength = 0;
-        this._messageLength = 0;
-        this._fragments = [];
-        this._errored = false;
-        this._loop = false;
-        this._state = GET_INFO;
-      }
-      /**
-       * Implements `Writable.prototype._write()`.
-       *
-       * @param {Buffer} chunk The chunk of data to write
-       * @param {String} encoding The character encoding of `chunk`
-       * @param {Function} cb Callback
-       * @private
-       */
-      _write(chunk, encoding, cb) {
-        if (this._opcode === 8 && this._state == GET_INFO) return cb();
-        this._bufferedBytes += chunk.length;
-        this._buffers.push(chunk);
-        this.startLoop(cb);
-      }
-      /**
-       * Consumes `n` bytes from the buffered data.
-       *
-       * @param {Number} n The number of bytes to consume
-       * @return {Buffer} The consumed bytes
-       * @private
-       */
-      consume(n) {
-        this._bufferedBytes -= n;
-        if (n === this._buffers[0].length) return this._buffers.shift();
-        if (n < this._buffers[0].length) {
-          const buf = this._buffers[0];
-          this._buffers[0] = new FastBuffer(
-            buf.buffer,
-            buf.byteOffset + n,
-            buf.length - n
-          );
-          return new FastBuffer(buf.buffer, buf.byteOffset, n);
-        }
-        const dst = Buffer.allocUnsafe(n);
-        do {
-          const buf = this._buffers[0];
-          const offset = dst.length - n;
-          if (n >= buf.length) {
-            dst.set(this._buffers.shift(), offset);
-          } else {
-            dst.set(new Uint8Array(buf.buffer, buf.byteOffset, n), offset);
-            this._buffers[0] = new FastBuffer(
-              buf.buffer,
-              buf.byteOffset + n,
-              buf.length - n
-            );
-          }
-          n -= buf.length;
-        } while (n > 0);
-        return dst;
-      }
-      /**
-       * Starts the parsing loop.
-       *
-       * @param {Function} cb Callback
-       * @private
-       */
-      startLoop(cb) {
-        this._loop = true;
-        do {
-          switch (this._state) {
-            case GET_INFO:
-              this.getInfo(cb);
-              break;
-            case GET_PAYLOAD_LENGTH_16:
-              this.getPayloadLength16(cb);
-              break;
-            case GET_PAYLOAD_LENGTH_64:
-              this.getPayloadLength64(cb);
-              break;
-            case GET_MASK:
-              this.getMask();
-              break;
-            case GET_DATA:
-              this.getData(cb);
-              break;
-            case INFLATING:
-            case DEFER_EVENT:
-              this._loop = false;
-              return;
-          }
-        } while (this._loop);
-        if (!this._errored) cb();
-      }
-      /**
-       * Reads the first two bytes of a frame.
-       *
-       * @param {Function} cb Callback
-       * @private
-       */
-      getInfo(cb) {
-        if (this._bufferedBytes < 2) {
-          this._loop = false;
-          return;
-        }
-        const buf = this.consume(2);
-        if ((buf[0] & 48) !== 0) {
-          const error = this.createError(
-            RangeError,
-            "RSV2 and RSV3 must be clear",
-            true,
-            1002,
-            "WS_ERR_UNEXPECTED_RSV_2_3"
-          );
-          cb(error);
-          return;
-        }
-        const compressed = (buf[0] & 64) === 64;
-        if (compressed && !this._extensions[PerMessageDeflate2.extensionName]) {
-          const error = this.createError(
-            RangeError,
-            "RSV1 must be clear",
-            true,
-            1002,
-            "WS_ERR_UNEXPECTED_RSV_1"
-          );
-          cb(error);
-          return;
-        }
-        this._fin = (buf[0] & 128) === 128;
-        this._opcode = buf[0] & 15;
-        this._payloadLength = buf[1] & 127;
-        if (this._opcode === 0) {
-          if (compressed) {
-            const error = this.createError(
-              RangeError,
-              "RSV1 must be clear",
-              true,
-              1002,
-              "WS_ERR_UNEXPECTED_RSV_1"
-            );
-            cb(error);
-            return;
-          }
-          if (!this._fragmented) {
-            const error = this.createError(
-              RangeError,
-              "invalid opcode 0",
-              true,
-              1002,
-              "WS_ERR_INVALID_OPCODE"
-            );
-            cb(error);
-            return;
-          }
-          this._opcode = this._fragmented;
-        } else if (this._opcode === 1 || this._opcode === 2) {
-          if (this._fragmented) {
-            const error = this.createError(
-              RangeError,
-              `invalid opcode ${this._opcode}`,
-              true,
-              1002,
-              "WS_ERR_INVALID_OPCODE"
-            );
-            cb(error);
-            return;
-          }
-          this._compressed = compressed;
-        } else if (this._opcode > 7 && this._opcode < 11) {
-          if (!this._fin) {
-            const error = this.createError(
-              RangeError,
-              "FIN must be set",
-              true,
-              1002,
-              "WS_ERR_EXPECTED_FIN"
-            );
-            cb(error);
-            return;
-          }
-          if (compressed) {
-            const error = this.createError(
-              RangeError,
-              "RSV1 must be clear",
-              true,
-              1002,
-              "WS_ERR_UNEXPECTED_RSV_1"
-            );
-            cb(error);
-            return;
-          }
-          if (this._payloadLength > 125 || this._opcode === 8 && this._payloadLength === 1) {
-            const error = this.createError(
-              RangeError,
-              `invalid payload length ${this._payloadLength}`,
-              true,
-              1002,
-              "WS_ERR_INVALID_CONTROL_PAYLOAD_LENGTH"
-            );
-            cb(error);
-            return;
-          }
-        } else {
-          const error = this.createError(
-            RangeError,
-            `invalid opcode ${this._opcode}`,
-            true,
-            1002,
-            "WS_ERR_INVALID_OPCODE"
-          );
-          cb(error);
-          return;
-        }
-        if (!this._fin && !this._fragmented) this._fragmented = this._opcode;
-        this._masked = (buf[1] & 128) === 128;
-        if (this._isServer) {
-          if (!this._masked) {
-            const error = this.createError(
-              RangeError,
-              "MASK must be set",
-              true,
-              1002,
-              "WS_ERR_EXPECTED_MASK"
-            );
-            cb(error);
-            return;
-          }
-        } else if (this._masked) {
-          const error = this.createError(
-            RangeError,
-            "MASK must be clear",
-            true,
-            1002,
-            "WS_ERR_UNEXPECTED_MASK"
-          );
-          cb(error);
-          return;
-        }
-        if (this._payloadLength === 126) this._state = GET_PAYLOAD_LENGTH_16;
-        else if (this._payloadLength === 127) this._state = GET_PAYLOAD_LENGTH_64;
-        else this.haveLength(cb);
-      }
-      /**
-       * Gets extended payload length (7+16).
-       *
-       * @param {Function} cb Callback
-       * @private
-       */
-      getPayloadLength16(cb) {
-        if (this._bufferedBytes < 2) {
-          this._loop = false;
-          return;
-        }
-        this._payloadLength = this.consume(2).readUInt16BE(0);
-        this.haveLength(cb);
-      }
-      /**
-       * Gets extended payload length (7+64).
-       *
-       * @param {Function} cb Callback
-       * @private
-       */
-      getPayloadLength64(cb) {
-        if (this._bufferedBytes < 8) {
-          this._loop = false;
-          return;
-        }
-        const buf = this.consume(8);
-        const num = buf.readUInt32BE(0);
-        if (num > Math.pow(2, 53 - 32) - 1) {
-          const error = this.createError(
-            RangeError,
-            "Unsupported WebSocket frame: payload length > 2^53 - 1",
-            false,
-            1009,
-            "WS_ERR_UNSUPPORTED_DATA_PAYLOAD_LENGTH"
-          );
-          cb(error);
-          return;
-        }
-        this._payloadLength = num * Math.pow(2, 32) + buf.readUInt32BE(4);
-        this.haveLength(cb);
-      }
-      /**
-       * Payload length has been read.
-       *
-       * @param {Function} cb Callback
-       * @private
-       */
-      haveLength(cb) {
-        if (this._payloadLength && this._opcode < 8) {
-          this._totalPayloadLength += this._payloadLength;
-          if (this._totalPayloadLength > this._maxPayload && this._maxPayload > 0) {
-            const error = this.createError(
-              RangeError,
-              "Max payload size exceeded",
-              false,
-              1009,
-              "WS_ERR_UNSUPPORTED_MESSAGE_LENGTH"
-            );
-            cb(error);
-            return;
-          }
-        }
-        if (this._masked) this._state = GET_MASK;
-        else this._state = GET_DATA;
-      }
-      /**
-       * Reads mask bytes.
-       *
-       * @private
-       */
-      getMask() {
-        if (this._bufferedBytes < 4) {
-          this._loop = false;
-          return;
-        }
-        this._mask = this.consume(4);
-        this._state = GET_DATA;
-      }
-      /**
-       * Reads data bytes.
-       *
-       * @param {Function} cb Callback
-       * @private
-       */
-      getData(cb) {
-        let data = EMPTY_BUFFER;
-        if (this._payloadLength) {
-          if (this._bufferedBytes < this._payloadLength) {
-            this._loop = false;
-            return;
-          }
-          data = this.consume(this._payloadLength);
-          if (this._masked && (this._mask[0] | this._mask[1] | this._mask[2] | this._mask[3]) !== 0) {
-            unmask(data, this._mask);
-          }
-        }
-        if (this._opcode > 7) {
-          this.controlMessage(data, cb);
-          return;
-        }
-        if (this._compressed) {
-          this._state = INFLATING;
-          this.decompress(data, cb);
-          return;
-        }
-        if (data.length) {
-          this._messageLength = this._totalPayloadLength;
-          this._fragments.push(data);
-        }
-        this.dataMessage(cb);
-      }
-      /**
-       * Decompresses data.
-       *
-       * @param {Buffer} data Compressed data
-       * @param {Function} cb Callback
-       * @private
-       */
-      decompress(data, cb) {
-        const perMessageDeflate = this._extensions[PerMessageDeflate2.extensionName];
-        perMessageDeflate.decompress(data, this._fin, (err4, buf) => {
-          if (err4) return cb(err4);
-          if (buf.length) {
-            this._messageLength += buf.length;
-            if (this._messageLength > this._maxPayload && this._maxPayload > 0) {
-              const error = this.createError(
-                RangeError,
-                "Max payload size exceeded",
-                false,
-                1009,
-                "WS_ERR_UNSUPPORTED_MESSAGE_LENGTH"
-              );
-              cb(error);
-              return;
-            }
-            this._fragments.push(buf);
-          }
-          this.dataMessage(cb);
-          if (this._state === GET_INFO) this.startLoop(cb);
-        });
-      }
-      /**
-       * Handles a data message.
-       *
-       * @param {Function} cb Callback
-       * @private
-       */
-      dataMessage(cb) {
-        if (!this._fin) {
-          this._state = GET_INFO;
-          return;
-        }
-        const messageLength = this._messageLength;
-        const fragments = this._fragments;
-        this._totalPayloadLength = 0;
-        this._messageLength = 0;
-        this._fragmented = 0;
-        this._fragments = [];
-        if (this._opcode === 2) {
-          let data;
-          if (this._binaryType === "nodebuffer") {
-            data = concat(fragments, messageLength);
-          } else if (this._binaryType === "arraybuffer") {
-            data = toArrayBuffer(concat(fragments, messageLength));
-          } else if (this._binaryType === "blob") {
-            data = new Blob(fragments);
-          } else {
-            data = fragments;
-          }
-          if (this._allowSynchronousEvents) {
-            this.emit("message", data, true);
-            this._state = GET_INFO;
-          } else {
-            this._state = DEFER_EVENT;
-            setImmediate(() => {
-              this.emit("message", data, true);
-              this._state = GET_INFO;
-              this.startLoop(cb);
-            });
-          }
-        } else {
-          const buf = concat(fragments, messageLength);
-          if (!this._skipUTF8Validation && !isValidUTF8(buf)) {
-            const error = this.createError(
-              Error,
-              "invalid UTF-8 sequence",
-              true,
-              1007,
-              "WS_ERR_INVALID_UTF8"
-            );
-            cb(error);
-            return;
-          }
-          if (this._state === INFLATING || this._allowSynchronousEvents) {
-            this.emit("message", buf, false);
-            this._state = GET_INFO;
-          } else {
-            this._state = DEFER_EVENT;
-            setImmediate(() => {
-              this.emit("message", buf, false);
-              this._state = GET_INFO;
-              this.startLoop(cb);
-            });
-          }
-        }
-      }
-      /**
-       * Handles a control message.
-       *
-       * @param {Buffer} data Data to handle
-       * @return {(Error|RangeError|undefined)} A possible error
-       * @private
-       */
-      controlMessage(data, cb) {
-        if (this._opcode === 8) {
-          if (data.length === 0) {
-            this._loop = false;
-            this.emit("conclude", 1005, EMPTY_BUFFER);
-            this.end();
-          } else {
-            const code = data.readUInt16BE(0);
-            if (!isValidStatusCode(code)) {
-              const error = this.createError(
-                RangeError,
-                `invalid status code ${code}`,
-                true,
-                1002,
-                "WS_ERR_INVALID_CLOSE_CODE"
-              );
-              cb(error);
-              return;
-            }
-            const buf = new FastBuffer(
-              data.buffer,
-              data.byteOffset + 2,
-              data.length - 2
-            );
-            if (!this._skipUTF8Validation && !isValidUTF8(buf)) {
-              const error = this.createError(
-                Error,
-                "invalid UTF-8 sequence",
-                true,
-                1007,
-                "WS_ERR_INVALID_UTF8"
-              );
-              cb(error);
-              return;
-            }
-            this._loop = false;
-            this.emit("conclude", code, buf);
-            this.end();
-          }
-          this._state = GET_INFO;
-          return;
-        }
-        if (this._allowSynchronousEvents) {
-          this.emit(this._opcode === 9 ? "ping" : "pong", data);
-          this._state = GET_INFO;
-        } else {
-          this._state = DEFER_EVENT;
-          setImmediate(() => {
-            this.emit(this._opcode === 9 ? "ping" : "pong", data);
-            this._state = GET_INFO;
-            this.startLoop(cb);
-          });
-        }
-      }
-      /**
-       * Builds an error object.
-       *
-       * @param {function(new:Error|RangeError)} ErrorCtor The error constructor
-       * @param {String} message The error message
-       * @param {Boolean} prefix Specifies whether or not to add a default prefix to
-       *     `message`
-       * @param {Number} statusCode The status code
-       * @param {String} errorCode The exposed error code
-       * @return {(Error|RangeError)} The error
-       * @private
-       */
-      createError(ErrorCtor, message, prefix, statusCode, errorCode) {
-        this._loop = false;
-        this._errored = true;
-        const err4 = new ErrorCtor(
-          prefix ? `Invalid WebSocket frame: ${message}` : message
-        );
-        Error.captureStackTrace(err4, this.createError);
-        err4.code = errorCode;
-        err4[kStatusCode] = statusCode;
-        return err4;
-      }
-    };
-    module2.exports = Receiver2;
-  }
-});
-
-// node_modules/ws/lib/sender.js
-var require_sender = __commonJS({
-  "node_modules/ws/lib/sender.js"(exports2, module2) {
-    "use strict";
-    var { Duplex } = require("stream");
-    var { randomFillSync } = require("crypto");
-    var PerMessageDeflate2 = require_permessage_deflate();
-    var { EMPTY_BUFFER, kWebSocket, NOOP } = require_constants();
-    var { isBlob, isValidStatusCode } = require_validation();
-    var { mask: applyMask, toBuffer } = require_buffer_util();
-    var kByteLength = /* @__PURE__ */ Symbol("kByteLength");
-    var maskBuffer = Buffer.alloc(4);
-    var RANDOM_POOL_SIZE = 8 * 1024;
-    var randomPool;
-    var randomPoolPointer = RANDOM_POOL_SIZE;
-    var DEFAULT = 0;
-    var DEFLATING = 1;
-    var GET_BLOB_DATA = 2;
-    var Sender2 = class _Sender {
-      /**
-       * Creates a Sender instance.
-       *
-       * @param {Duplex} socket The connection socket
-       * @param {Object} [extensions] An object containing the negotiated extensions
-       * @param {Function} [generateMask] The function used to generate the masking
-       *     key
-       */
-      constructor(socket, extensions, generateMask) {
-        this._extensions = extensions || {};
-        if (generateMask) {
-          this._generateMask = generateMask;
-          this._maskBuffer = Buffer.alloc(4);
-        }
-        this._socket = socket;
-        this._firstFragment = true;
-        this._compress = false;
-        this._bufferedBytes = 0;
-        this._queue = [];
-        this._state = DEFAULT;
-        this.onerror = NOOP;
-        this[kWebSocket] = void 0;
-      }
-      /**
-       * Frames a piece of data according to the HyBi WebSocket protocol.
-       *
-       * @param {(Buffer|String)} data The data to frame
-       * @param {Object} options Options object
-       * @param {Boolean} [options.fin=false] Specifies whether or not to set the
-       *     FIN bit
-       * @param {Function} [options.generateMask] The function used to generate the
-       *     masking key
-       * @param {Boolean} [options.mask=false] Specifies whether or not to mask
-       *     `data`
-       * @param {Buffer} [options.maskBuffer] The buffer used to store the masking
-       *     key
-       * @param {Number} options.opcode The opcode
-       * @param {Boolean} [options.readOnly=false] Specifies whether `data` can be
-       *     modified
-       * @param {Boolean} [options.rsv1=false] Specifies whether or not to set the
-       *     RSV1 bit
-       * @return {(Buffer|String)[]} The framed data
-       * @public
-       */
-      static frame(data, options) {
-        let mask;
-        let merge = false;
-        let offset = 2;
-        let skipMasking = false;
-        if (options.mask) {
-          mask = options.maskBuffer || maskBuffer;
-          if (options.generateMask) {
-            options.generateMask(mask);
-          } else {
-            if (randomPoolPointer === RANDOM_POOL_SIZE) {
-              if (randomPool === void 0) {
-                randomPool = Buffer.alloc(RANDOM_POOL_SIZE);
-              }
-              randomFillSync(randomPool, 0, RANDOM_POOL_SIZE);
-              randomPoolPointer = 0;
-            }
-            mask[0] = randomPool[randomPoolPointer++];
-            mask[1] = randomPool[randomPoolPointer++];
-            mask[2] = randomPool[randomPoolPointer++];
-            mask[3] = randomPool[randomPoolPointer++];
-          }
-          skipMasking = (mask[0] | mask[1] | mask[2] | mask[3]) === 0;
-          offset = 6;
-        }
-        let dataLength;
-        if (typeof data === "string") {
-          if ((!options.mask || skipMasking) && options[kByteLength] !== void 0) {
-            dataLength = options[kByteLength];
-          } else {
-            data = Buffer.from(data);
-            dataLength = data.length;
-          }
-        } else {
-          dataLength = data.length;
-          merge = options.mask && options.readOnly && !skipMasking;
-        }
-        let payloadLength = dataLength;
-        if (dataLength >= 65536) {
-          offset += 8;
-          payloadLength = 127;
-        } else if (dataLength > 125) {
-          offset += 2;
-          payloadLength = 126;
-        }
-        const target = Buffer.allocUnsafe(merge ? dataLength + offset : offset);
-        target[0] = options.fin ? options.opcode | 128 : options.opcode;
-        if (options.rsv1) target[0] |= 64;
-        target[1] = payloadLength;
-        if (payloadLength === 126) {
-          target.writeUInt16BE(dataLength, 2);
-        } else if (payloadLength === 127) {
-          target[2] = target[3] = 0;
-          target.writeUIntBE(dataLength, 4, 6);
-        }
-        if (!options.mask) return [target, data];
-        target[1] |= 128;
-        target[offset - 4] = mask[0];
-        target[offset - 3] = mask[1];
-        target[offset - 2] = mask[2];
-        target[offset - 1] = mask[3];
-        if (skipMasking) return [target, data];
-        if (merge) {
-          applyMask(data, mask, target, offset, dataLength);
-          return [target];
-        }
-        applyMask(data, mask, data, 0, dataLength);
-        return [target, data];
-      }
-      /**
-       * Sends a close message to the other peer.
-       *
-       * @param {Number} [code] The status code component of the body
-       * @param {(String|Buffer)} [data] The message component of the body
-       * @param {Boolean} [mask=false] Specifies whether or not to mask the message
-       * @param {Function} [cb] Callback
-       * @public
-       */
-      close(code, data, mask, cb) {
-        let buf;
-        if (code === void 0) {
-          buf = EMPTY_BUFFER;
-        } else if (typeof code !== "number" || !isValidStatusCode(code)) {
-          throw new TypeError("First argument must be a valid error code number");
-        } else if (data === void 0 || !data.length) {
-          buf = Buffer.allocUnsafe(2);
-          buf.writeUInt16BE(code, 0);
-        } else {
-          const length = Buffer.byteLength(data);
-          if (length > 123) {
-            throw new RangeError("The message must not be greater than 123 bytes");
-          }
-          buf = Buffer.allocUnsafe(2 + length);
-          buf.writeUInt16BE(code, 0);
-          if (typeof data === "string") {
-            buf.write(data, 2);
-          } else {
-            buf.set(data, 2);
-          }
-        }
-        const options = {
-          [kByteLength]: buf.length,
-          fin: true,
-          generateMask: this._generateMask,
-          mask,
-          maskBuffer: this._maskBuffer,
-          opcode: 8,
-          readOnly: false,
-          rsv1: false
-        };
-        if (this._state !== DEFAULT) {
-          this.enqueue([this.dispatch, buf, false, options, cb]);
-        } else {
-          this.sendFrame(_Sender.frame(buf, options), cb);
-        }
-      }
-      /**
-       * Sends a ping message to the other peer.
-       *
-       * @param {*} data The message to send
-       * @param {Boolean} [mask=false] Specifies whether or not to mask `data`
-       * @param {Function} [cb] Callback
-       * @public
-       */
-      ping(data, mask, cb) {
-        let byteLength;
-        let readOnly;
-        if (typeof data === "string") {
-          byteLength = Buffer.byteLength(data);
-          readOnly = false;
-        } else if (isBlob(data)) {
-          byteLength = data.size;
-          readOnly = false;
-        } else {
-          data = toBuffer(data);
-          byteLength = data.length;
-          readOnly = toBuffer.readOnly;
-        }
-        if (byteLength > 125) {
-          throw new RangeError("The data size must not be greater than 125 bytes");
-        }
-        const options = {
-          [kByteLength]: byteLength,
-          fin: true,
-          generateMask: this._generateMask,
-          mask,
-          maskBuffer: this._maskBuffer,
-          opcode: 9,
-          readOnly,
-          rsv1: false
-        };
-        if (isBlob(data)) {
-          if (this._state !== DEFAULT) {
-            this.enqueue([this.getBlobData, data, false, options, cb]);
-          } else {
-            this.getBlobData(data, false, options, cb);
-          }
-        } else if (this._state !== DEFAULT) {
-          this.enqueue([this.dispatch, data, false, options, cb]);
-        } else {
-          this.sendFrame(_Sender.frame(data, options), cb);
-        }
-      }
-      /**
-       * Sends a pong message to the other peer.
-       *
-       * @param {*} data The message to send
-       * @param {Boolean} [mask=false] Specifies whether or not to mask `data`
-       * @param {Function} [cb] Callback
-       * @public
-       */
-      pong(data, mask, cb) {
-        let byteLength;
-        let readOnly;
-        if (typeof data === "string") {
-          byteLength = Buffer.byteLength(data);
-          readOnly = false;
-        } else if (isBlob(data)) {
-          byteLength = data.size;
-          readOnly = false;
-        } else {
-          data = toBuffer(data);
-          byteLength = data.length;
-          readOnly = toBuffer.readOnly;
-        }
-        if (byteLength > 125) {
-          throw new RangeError("The data size must not be greater than 125 bytes");
-        }
-        const options = {
-          [kByteLength]: byteLength,
-          fin: true,
-          generateMask: this._generateMask,
-          mask,
-          maskBuffer: this._maskBuffer,
-          opcode: 10,
-          readOnly,
-          rsv1: false
-        };
-        if (isBlob(data)) {
-          if (this._state !== DEFAULT) {
-            this.enqueue([this.getBlobData, data, false, options, cb]);
-          } else {
-            this.getBlobData(data, false, options, cb);
-          }
-        } else if (this._state !== DEFAULT) {
-          this.enqueue([this.dispatch, data, false, options, cb]);
-        } else {
-          this.sendFrame(_Sender.frame(data, options), cb);
-        }
-      }
-      /**
-       * Sends a data message to the other peer.
-       *
-       * @param {*} data The message to send
-       * @param {Object} options Options object
-       * @param {Boolean} [options.binary=false] Specifies whether `data` is binary
-       *     or text
-       * @param {Boolean} [options.compress=false] Specifies whether or not to
-       *     compress `data`
-       * @param {Boolean} [options.fin=false] Specifies whether the fragment is the
-       *     last one
-       * @param {Boolean} [options.mask=false] Specifies whether or not to mask
-       *     `data`
-       * @param {Function} [cb] Callback
-       * @public
-       */
-      send(data, options, cb) {
-        const perMessageDeflate = this._extensions[PerMessageDeflate2.extensionName];
-        let opcode = options.binary ? 2 : 1;
-        let rsv1 = options.compress;
-        let byteLength;
-        let readOnly;
-        if (typeof data === "string") {
-          byteLength = Buffer.byteLength(data);
-          readOnly = false;
-        } else if (isBlob(data)) {
-          byteLength = data.size;
-          readOnly = false;
-        } else {
-          data = toBuffer(data);
-          byteLength = data.length;
-          readOnly = toBuffer.readOnly;
-        }
-        if (this._firstFragment) {
-          this._firstFragment = false;
-          if (rsv1 && perMessageDeflate && perMessageDeflate.params[perMessageDeflate._isServer ? "server_no_context_takeover" : "client_no_context_takeover"]) {
-            rsv1 = byteLength >= perMessageDeflate._threshold;
-          }
-          this._compress = rsv1;
-        } else {
-          rsv1 = false;
-          opcode = 0;
-        }
-        if (options.fin) this._firstFragment = true;
-        const opts = {
-          [kByteLength]: byteLength,
-          fin: options.fin,
-          generateMask: this._generateMask,
-          mask: options.mask,
-          maskBuffer: this._maskBuffer,
-          opcode,
-          readOnly,
-          rsv1
-        };
-        if (isBlob(data)) {
-          if (this._state !== DEFAULT) {
-            this.enqueue([this.getBlobData, data, this._compress, opts, cb]);
-          } else {
-            this.getBlobData(data, this._compress, opts, cb);
-          }
-        } else if (this._state !== DEFAULT) {
-          this.enqueue([this.dispatch, data, this._compress, opts, cb]);
-        } else {
-          this.dispatch(data, this._compress, opts, cb);
-        }
-      }
-      /**
-       * Gets the contents of a blob as binary data.
-       *
-       * @param {Blob} blob The blob
-       * @param {Boolean} [compress=false] Specifies whether or not to compress
-       *     the data
-       * @param {Object} options Options object
-       * @param {Boolean} [options.fin=false] Specifies whether or not to set the
-       *     FIN bit
-       * @param {Function} [options.generateMask] The function used to generate the
-       *     masking key
-       * @param {Boolean} [options.mask=false] Specifies whether or not to mask
-       *     `data`
-       * @param {Buffer} [options.maskBuffer] The buffer used to store the masking
-       *     key
-       * @param {Number} options.opcode The opcode
-       * @param {Boolean} [options.readOnly=false] Specifies whether `data` can be
-       *     modified
-       * @param {Boolean} [options.rsv1=false] Specifies whether or not to set the
-       *     RSV1 bit
-       * @param {Function} [cb] Callback
-       * @private
-       */
-      getBlobData(blob, compress, options, cb) {
-        this._bufferedBytes += options[kByteLength];
-        this._state = GET_BLOB_DATA;
-        blob.arrayBuffer().then((arrayBuffer) => {
-          if (this._socket.destroyed) {
-            const err4 = new Error(
-              "The socket was closed while the blob was being read"
-            );
-            process.nextTick(callCallbacks, this, err4, cb);
-            return;
-          }
-          this._bufferedBytes -= options[kByteLength];
-          const data = toBuffer(arrayBuffer);
-          if (!compress) {
-            this._state = DEFAULT;
-            this.sendFrame(_Sender.frame(data, options), cb);
-            this.dequeue();
-          } else {
-            this.dispatch(data, compress, options, cb);
-          }
-        }).catch((err4) => {
-          process.nextTick(onError, this, err4, cb);
-        });
-      }
-      /**
-       * Dispatches a message.
-       *
-       * @param {(Buffer|String)} data The message to send
-       * @param {Boolean} [compress=false] Specifies whether or not to compress
-       *     `data`
-       * @param {Object} options Options object
-       * @param {Boolean} [options.fin=false] Specifies whether or not to set the
-       *     FIN bit
-       * @param {Function} [options.generateMask] The function used to generate the
-       *     masking key
-       * @param {Boolean} [options.mask=false] Specifies whether or not to mask
-       *     `data`
-       * @param {Buffer} [options.maskBuffer] The buffer used to store the masking
-       *     key
-       * @param {Number} options.opcode The opcode
-       * @param {Boolean} [options.readOnly=false] Specifies whether `data` can be
-       *     modified
-       * @param {Boolean} [options.rsv1=false] Specifies whether or not to set the
-       *     RSV1 bit
-       * @param {Function} [cb] Callback
-       * @private
-       */
-      dispatch(data, compress, options, cb) {
-        if (!compress) {
-          this.sendFrame(_Sender.frame(data, options), cb);
-          return;
-        }
-        const perMessageDeflate = this._extensions[PerMessageDeflate2.extensionName];
-        this._bufferedBytes += options[kByteLength];
-        this._state = DEFLATING;
-        perMessageDeflate.compress(data, options.fin, (_, buf) => {
-          if (this._socket.destroyed) {
-            const err4 = new Error(
-              "The socket was closed while data was being compressed"
-            );
-            callCallbacks(this, err4, cb);
-            return;
-          }
-          this._bufferedBytes -= options[kByteLength];
-          this._state = DEFAULT;
-          options.readOnly = false;
-          this.sendFrame(_Sender.frame(buf, options), cb);
-          this.dequeue();
-        });
-      }
-      /**
-       * Executes queued send operations.
-       *
-       * @private
-       */
-      dequeue() {
-        while (this._state === DEFAULT && this._queue.length) {
-          const params = this._queue.shift();
-          this._bufferedBytes -= params[3][kByteLength];
-          Reflect.apply(params[0], this, params.slice(1));
-        }
-      }
-      /**
-       * Enqueues a send operation.
-       *
-       * @param {Array} params Send operation parameters.
-       * @private
-       */
-      enqueue(params) {
-        this._bufferedBytes += params[3][kByteLength];
-        this._queue.push(params);
-      }
-      /**
-       * Sends a frame.
-       *
-       * @param {(Buffer | String)[]} list The frame to send
-       * @param {Function} [cb] Callback
-       * @private
-       */
-      sendFrame(list, cb) {
-        if (list.length === 2) {
-          this._socket.cork();
-          this._socket.write(list[0]);
-          this._socket.write(list[1], cb);
-          this._socket.uncork();
-        } else {
-          this._socket.write(list[0], cb);
-        }
-      }
-    };
-    module2.exports = Sender2;
-    function callCallbacks(sender, err4, cb) {
-      if (typeof cb === "function") cb(err4);
-      for (let i = 0; i < sender._queue.length; i++) {
-        const params = sender._queue[i];
-        const callback = params[params.length - 1];
-        if (typeof callback === "function") callback(err4);
-      }
-    }
-    function onError(sender, err4, cb) {
-      callCallbacks(sender, err4, cb);
-      sender.onerror(err4);
-    }
-  }
-});
-
-// node_modules/ws/lib/event-target.js
-var require_event_target = __commonJS({
-  "node_modules/ws/lib/event-target.js"(exports2, module2) {
-    "use strict";
-    var { kForOnEventAttribute, kListener } = require_constants();
-    var kCode = /* @__PURE__ */ Symbol("kCode");
-    var kData = /* @__PURE__ */ Symbol("kData");
-    var kError = /* @__PURE__ */ Symbol("kError");
-    var kMessage = /* @__PURE__ */ Symbol("kMessage");
-    var kReason = /* @__PURE__ */ Symbol("kReason");
-    var kTarget = /* @__PURE__ */ Symbol("kTarget");
-    var kType = /* @__PURE__ */ Symbol("kType");
-    var kWasClean = /* @__PURE__ */ Symbol("kWasClean");
-    var Event = class {
-      /**
-       * Create a new `Event`.
-       *
-       * @param {String} type The name of the event
-       * @throws {TypeError} If the `type` argument is not specified
-       */
-      constructor(type) {
-        this[kTarget] = null;
-        this[kType] = type;
-      }
-      /**
-       * @type {*}
-       */
-      get target() {
-        return this[kTarget];
-      }
-      /**
-       * @type {String}
-       */
-      get type() {
-        return this[kType];
-      }
-    };
-    Object.defineProperty(Event.prototype, "target", { enumerable: true });
-    Object.defineProperty(Event.prototype, "type", { enumerable: true });
-    var CloseEvent = class extends Event {
-      /**
-       * Create a new `CloseEvent`.
-       *
-       * @param {String} type The name of the event
-       * @param {Object} [options] A dictionary object that allows for setting
-       *     attributes via object members of the same name
-       * @param {Number} [options.code=0] The status code explaining why the
-       *     connection was closed
-       * @param {String} [options.reason=''] A human-readable string explaining why
-       *     the connection was closed
-       * @param {Boolean} [options.wasClean=false] Indicates whether or not the
-       *     connection was cleanly closed
-       */
-      constructor(type, options = {}) {
-        super(type);
-        this[kCode] = options.code === void 0 ? 0 : options.code;
-        this[kReason] = options.reason === void 0 ? "" : options.reason;
-        this[kWasClean] = options.wasClean === void 0 ? false : options.wasClean;
-      }
-      /**
-       * @type {Number}
-       */
-      get code() {
-        return this[kCode];
-      }
-      /**
-       * @type {String}
-       */
-      get reason() {
-        return this[kReason];
-      }
-      /**
-       * @type {Boolean}
-       */
-      get wasClean() {
-        return this[kWasClean];
-      }
-    };
-    Object.defineProperty(CloseEvent.prototype, "code", { enumerable: true });
-    Object.defineProperty(CloseEvent.prototype, "reason", { enumerable: true });
-    Object.defineProperty(CloseEvent.prototype, "wasClean", { enumerable: true });
-    var ErrorEvent = class extends Event {
-      /**
-       * Create a new `ErrorEvent`.
-       *
-       * @param {String} type The name of the event
-       * @param {Object} [options] A dictionary object that allows for setting
-       *     attributes via object members of the same name
-       * @param {*} [options.error=null] The error that generated this event
-       * @param {String} [options.message=''] The error message
-       */
-      constructor(type, options = {}) {
-        super(type);
-        this[kError] = options.error === void 0 ? null : options.error;
-        this[kMessage] = options.message === void 0 ? "" : options.message;
-      }
-      /**
-       * @type {*}
-       */
-      get error() {
-        return this[kError];
-      }
-      /**
-       * @type {String}
-       */
-      get message() {
-        return this[kMessage];
-      }
-    };
-    Object.defineProperty(ErrorEvent.prototype, "error", { enumerable: true });
-    Object.defineProperty(ErrorEvent.prototype, "message", { enumerable: true });
-    var MessageEvent = class extends Event {
-      /**
-       * Create a new `MessageEvent`.
-       *
-       * @param {String} type The name of the event
-       * @param {Object} [options] A dictionary object that allows for setting
-       *     attributes via object members of the same name
-       * @param {*} [options.data=null] The message content
-       */
-      constructor(type, options = {}) {
-        super(type);
-        this[kData] = options.data === void 0 ? null : options.data;
-      }
-      /**
-       * @type {*}
-       */
-      get data() {
-        return this[kData];
-      }
-    };
-    Object.defineProperty(MessageEvent.prototype, "data", { enumerable: true });
-    var EventTarget = {
-      /**
-       * Register an event listener.
-       *
-       * @param {String} type A string representing the event type to listen for
-       * @param {(Function|Object)} handler The listener to add
-       * @param {Object} [options] An options object specifies characteristics about
-       *     the event listener
-       * @param {Boolean} [options.once=false] A `Boolean` indicating that the
-       *     listener should be invoked at most once after being added. If `true`,
-       *     the listener would be automatically removed when invoked.
-       * @public
-       */
-      addEventListener(type, handler, options = {}) {
-        for (const listener of this.listeners(type)) {
-          if (!options[kForOnEventAttribute] && listener[kListener] === handler && !listener[kForOnEventAttribute]) {
-            return;
-          }
-        }
-        let wrapper;
-        if (type === "message") {
-          wrapper = function onMessage(data, isBinary) {
-            const event = new MessageEvent("message", {
-              data: isBinary ? data : data.toString()
-            });
-            event[kTarget] = this;
-            callListener(handler, this, event);
-          };
-        } else if (type === "close") {
-          wrapper = function onClose(code, message) {
-            const event = new CloseEvent("close", {
-              code,
-              reason: message.toString(),
-              wasClean: this._closeFrameReceived && this._closeFrameSent
-            });
-            event[kTarget] = this;
-            callListener(handler, this, event);
-          };
-        } else if (type === "error") {
-          wrapper = function onError(error) {
-            const event = new ErrorEvent("error", {
-              error,
-              message: error.message
-            });
-            event[kTarget] = this;
-            callListener(handler, this, event);
-          };
-        } else if (type === "open") {
-          wrapper = function onOpen() {
-            const event = new Event("open");
-            event[kTarget] = this;
-            callListener(handler, this, event);
-          };
-        } else {
-          return;
-        }
-        wrapper[kForOnEventAttribute] = !!options[kForOnEventAttribute];
-        wrapper[kListener] = handler;
-        if (options.once) {
-          this.once(type, wrapper);
-        } else {
-          this.on(type, wrapper);
-        }
-      },
-      /**
-       * Remove an event listener.
-       *
-       * @param {String} type A string representing the event type to remove
-       * @param {(Function|Object)} handler The listener to remove
-       * @public
-       */
-      removeEventListener(type, handler) {
-        for (const listener of this.listeners(type)) {
-          if (listener[kListener] === handler && !listener[kForOnEventAttribute]) {
-            this.removeListener(type, listener);
-            break;
-          }
-        }
-      }
-    };
-    module2.exports = {
-      CloseEvent,
-      ErrorEvent,
-      Event,
-      EventTarget,
-      MessageEvent
-    };
-    function callListener(listener, thisArg, event) {
-      if (typeof listener === "object" && listener.handleEvent) {
-        listener.handleEvent.call(listener, event);
-      } else {
-        listener.call(thisArg, event);
-      }
-    }
-  }
-});
-
-// node_modules/ws/lib/extension.js
-var require_extension = __commonJS({
-  "node_modules/ws/lib/extension.js"(exports2, module2) {
-    "use strict";
-    var { tokenChars } = require_validation();
-    function push(dest, name, elem) {
-      if (dest[name] === void 0) dest[name] = [elem];
-      else dest[name].push(elem);
-    }
-    function parse3(header) {
-      const offers = /* @__PURE__ */ Object.create(null);
-      let params = /* @__PURE__ */ Object.create(null);
-      let mustUnescape = false;
-      let isEscaping = false;
-      let inQuotes = false;
-      let extensionName;
-      let paramName;
-      let start = -1;
-      let code = -1;
-      let end = -1;
-      let i = 0;
-      for (; i < header.length; i++) {
-        code = header.charCodeAt(i);
-        if (extensionName === void 0) {
-          if (end === -1 && tokenChars[code] === 1) {
-            if (start === -1) start = i;
-          } else if (i !== 0 && (code === 32 || code === 9)) {
-            if (end === -1 && start !== -1) end = i;
-          } else if (code === 59 || code === 44) {
-            if (start === -1) {
-              throw new SyntaxError(`Unexpected character at index ${i}`);
-            }
-            if (end === -1) end = i;
-            const name = header.slice(start, end);
-            if (code === 44) {
-              push(offers, name, params);
-              params = /* @__PURE__ */ Object.create(null);
-            } else {
-              extensionName = name;
-            }
-            start = end = -1;
-          } else {
-            throw new SyntaxError(`Unexpected character at index ${i}`);
-          }
-        } else if (paramName === void 0) {
-          if (end === -1 && tokenChars[code] === 1) {
-            if (start === -1) start = i;
-          } else if (code === 32 || code === 9) {
-            if (end === -1 && start !== -1) end = i;
-          } else if (code === 59 || code === 44) {
-            if (start === -1) {
-              throw new SyntaxError(`Unexpected character at index ${i}`);
-            }
-            if (end === -1) end = i;
-            push(params, header.slice(start, end), true);
-            if (code === 44) {
-              push(offers, extensionName, params);
-              params = /* @__PURE__ */ Object.create(null);
-              extensionName = void 0;
-            }
-            start = end = -1;
-          } else if (code === 61 && start !== -1 && end === -1) {
-            paramName = header.slice(start, i);
-            start = end = -1;
-          } else {
-            throw new SyntaxError(`Unexpected character at index ${i}`);
-          }
-        } else {
-          if (isEscaping) {
-            if (tokenChars[code] !== 1) {
-              throw new SyntaxError(`Unexpected character at index ${i}`);
-            }
-            if (start === -1) start = i;
-            else if (!mustUnescape) mustUnescape = true;
-            isEscaping = false;
-          } else if (inQuotes) {
-            if (tokenChars[code] === 1) {
-              if (start === -1) start = i;
-            } else if (code === 34 && start !== -1) {
-              inQuotes = false;
-              end = i;
-            } else if (code === 92) {
-              isEscaping = true;
-            } else {
-              throw new SyntaxError(`Unexpected character at index ${i}`);
-            }
-          } else if (code === 34 && header.charCodeAt(i - 1) === 61) {
-            inQuotes = true;
-          } else if (end === -1 && tokenChars[code] === 1) {
-            if (start === -1) start = i;
-          } else if (start !== -1 && (code === 32 || code === 9)) {
-            if (end === -1) end = i;
-          } else if (code === 59 || code === 44) {
-            if (start === -1) {
-              throw new SyntaxError(`Unexpected character at index ${i}`);
-            }
-            if (end === -1) end = i;
-            let value = header.slice(start, end);
-            if (mustUnescape) {
-              value = value.replace(/\\/g, "");
-              mustUnescape = false;
-            }
-            push(params, paramName, value);
-            if (code === 44) {
-              push(offers, extensionName, params);
-              params = /* @__PURE__ */ Object.create(null);
-              extensionName = void 0;
-            }
-            paramName = void 0;
-            start = end = -1;
-          } else {
-            throw new SyntaxError(`Unexpected character at index ${i}`);
-          }
-        }
-      }
-      if (start === -1 || inQuotes || code === 32 || code === 9) {
-        throw new SyntaxError("Unexpected end of input");
-      }
-      if (end === -1) end = i;
-      const token = header.slice(start, end);
-      if (extensionName === void 0) {
-        push(offers, token, params);
-      } else {
-        if (paramName === void 0) {
-          push(params, token, true);
-        } else if (mustUnescape) {
-          push(params, paramName, token.replace(/\\/g, ""));
-        } else {
-          push(params, paramName, token);
-        }
-        push(offers, extensionName, params);
-      }
-      return offers;
-    }
-    function format(extensions) {
-      return Object.keys(extensions).map((extension2) => {
-        let configurations = extensions[extension2];
-        if (!Array.isArray(configurations)) configurations = [configurations];
-        return configurations.map((params) => {
-          return [extension2].concat(
-            Object.keys(params).map((k) => {
-              let values = params[k];
-              if (!Array.isArray(values)) values = [values];
-              return values.map((v) => v === true ? k : `${k}=${v}`).join("; ");
-            })
-          ).join("; ");
-        }).join(", ");
-      }).join(", ");
-    }
-    module2.exports = { format, parse: parse3 };
-  }
-});
-
-// node_modules/ws/lib/websocket.js
-var require_websocket = __commonJS({
-  "node_modules/ws/lib/websocket.js"(exports2, module2) {
-    "use strict";
-    var EventEmitter2 = require("events");
-    var https = require("https");
-    var http2 = require("http");
-    var net = require("net");
-    var tls = require("tls");
-    var { randomBytes: randomBytes4, createHash: createHash4 } = require("crypto");
-    var { Duplex, Readable } = require("stream");
-    var { URL: URL2 } = require("url");
-    var PerMessageDeflate2 = require_permessage_deflate();
-    var Receiver2 = require_receiver();
-    var Sender2 = require_sender();
-    var { isBlob } = require_validation();
-    var {
-      BINARY_TYPES,
-      CLOSE_TIMEOUT,
-      EMPTY_BUFFER,
-      GUID,
-      kForOnEventAttribute,
-      kListener,
-      kStatusCode,
-      kWebSocket,
-      NOOP
-    } = require_constants();
-    var {
-      EventTarget: { addEventListener, removeEventListener }
-    } = require_event_target();
-    var { format, parse: parse3 } = require_extension();
-    var { toBuffer } = require_buffer_util();
-    var kAborted = /* @__PURE__ */ Symbol("kAborted");
-    var protocolVersions = [8, 13];
-    var readyStates = ["CONNECTING", "OPEN", "CLOSING", "CLOSED"];
-    var subprotocolRegex = /^[!#$%&'*+\-.0-9A-Z^_`|a-z~]+$/;
-    var WebSocket2 = class _WebSocket extends EventEmitter2 {
-      /**
-       * Create a new `WebSocket`.
-       *
-       * @param {(String|URL)} address The URL to which to connect
-       * @param {(String|String[])} [protocols] The subprotocols
-       * @param {Object} [options] Connection options
-       */
-      constructor(address, protocols, options) {
-        super();
-        this._binaryType = BINARY_TYPES[0];
-        this._closeCode = 1006;
-        this._closeFrameReceived = false;
-        this._closeFrameSent = false;
-        this._closeMessage = EMPTY_BUFFER;
-        this._closeTimer = null;
-        this._errorEmitted = false;
-        this._extensions = {};
-        this._paused = false;
-        this._protocol = "";
-        this._readyState = _WebSocket.CONNECTING;
-        this._receiver = null;
-        this._sender = null;
-        this._socket = null;
-        if (address !== null) {
-          this._bufferedAmount = 0;
-          this._isServer = false;
-          this._redirects = 0;
-          if (protocols === void 0) {
-            protocols = [];
-          } else if (!Array.isArray(protocols)) {
-            if (typeof protocols === "object" && protocols !== null) {
-              options = protocols;
-              protocols = [];
-            } else {
-              protocols = [protocols];
-            }
-          }
-          initAsClient(this, address, protocols, options);
-        } else {
-          this._autoPong = options.autoPong;
-          this._closeTimeout = options.closeTimeout;
-          this._isServer = true;
-        }
-      }
-      /**
-       * For historical reasons, the custom "nodebuffer" type is used by the default
-       * instead of "blob".
-       *
-       * @type {String}
-       */
-      get binaryType() {
-        return this._binaryType;
-      }
-      set binaryType(type) {
-        if (!BINARY_TYPES.includes(type)) return;
-        this._binaryType = type;
-        if (this._receiver) this._receiver._binaryType = type;
-      }
-      /**
-       * @type {Number}
-       */
-      get bufferedAmount() {
-        if (!this._socket) return this._bufferedAmount;
-        return this._socket._writableState.length + this._sender._bufferedBytes;
-      }
-      /**
-       * @type {String}
-       */
-      get extensions() {
-        return Object.keys(this._extensions).join();
-      }
-      /**
-       * @type {Boolean}
-       */
-      get isPaused() {
-        return this._paused;
-      }
-      /**
-       * @type {Function}
-       */
-      /* istanbul ignore next */
-      get onclose() {
-        return null;
-      }
-      /**
-       * @type {Function}
-       */
-      /* istanbul ignore next */
-      get onerror() {
-        return null;
-      }
-      /**
-       * @type {Function}
-       */
-      /* istanbul ignore next */
-      get onopen() {
-        return null;
-      }
-      /**
-       * @type {Function}
-       */
-      /* istanbul ignore next */
-      get onmessage() {
-        return null;
-      }
-      /**
-       * @type {String}
-       */
-      get protocol() {
-        return this._protocol;
-      }
-      /**
-       * @type {Number}
-       */
-      get readyState() {
-        return this._readyState;
-      }
-      /**
-       * @type {String}
-       */
-      get url() {
-        return this._url;
-      }
-      /**
-       * Set up the socket and the internal resources.
-       *
-       * @param {Duplex} socket The network socket between the server and client
-       * @param {Buffer} head The first packet of the upgraded stream
-       * @param {Object} options Options object
-       * @param {Boolean} [options.allowSynchronousEvents=false] Specifies whether
-       *     any of the `'message'`, `'ping'`, and `'pong'` events can be emitted
-       *     multiple times in the same tick
-       * @param {Function} [options.generateMask] The function used to generate the
-       *     masking key
-       * @param {Number} [options.maxPayload=0] The maximum allowed message size
-       * @param {Boolean} [options.skipUTF8Validation=false] Specifies whether or
-       *     not to skip UTF-8 validation for text and close messages
-       * @private
-       */
-      setSocket(socket, head, options) {
-        const receiver = new Receiver2({
-          allowSynchronousEvents: options.allowSynchronousEvents,
-          binaryType: this.binaryType,
-          extensions: this._extensions,
-          isServer: this._isServer,
-          maxPayload: options.maxPayload,
-          skipUTF8Validation: options.skipUTF8Validation
-        });
-        const sender = new Sender2(socket, this._extensions, options.generateMask);
-        this._receiver = receiver;
-        this._sender = sender;
-        this._socket = socket;
-        receiver[kWebSocket] = this;
-        sender[kWebSocket] = this;
-        socket[kWebSocket] = this;
-        receiver.on("conclude", receiverOnConclude);
-        receiver.on("drain", receiverOnDrain);
-        receiver.on("error", receiverOnError);
-        receiver.on("message", receiverOnMessage);
-        receiver.on("ping", receiverOnPing);
-        receiver.on("pong", receiverOnPong);
-        sender.onerror = senderOnError;
-        if (socket.setTimeout) socket.setTimeout(0);
-        if (socket.setNoDelay) socket.setNoDelay();
-        if (head.length > 0) socket.unshift(head);
-        socket.on("close", socketOnClose);
-        socket.on("data", socketOnData);
-        socket.on("end", socketOnEnd);
-        socket.on("error", socketOnError);
-        this._readyState = _WebSocket.OPEN;
-        this.emit("open");
-      }
-      /**
-       * Emit the `'close'` event.
-       *
-       * @private
-       */
-      emitClose() {
-        if (!this._socket) {
-          this._readyState = _WebSocket.CLOSED;
-          this.emit("close", this._closeCode, this._closeMessage);
-          return;
-        }
-        if (this._extensions[PerMessageDeflate2.extensionName]) {
-          this._extensions[PerMessageDeflate2.extensionName].cleanup();
-        }
-        this._receiver.removeAllListeners();
-        this._readyState = _WebSocket.CLOSED;
-        this.emit("close", this._closeCode, this._closeMessage);
-      }
-      /**
-       * Start a closing handshake.
-       *
-       *          +----------+   +-----------+   +----------+
-       *     - - -|ws.close()|-->|close frame|-->|ws.close()|- - -
-       *    |     +----------+   +-----------+   +----------+     |
-       *          +----------+   +-----------+         |
-       * CLOSING  |ws.close()|<--|close frame|<--+-----+       CLOSING
-       *          +----------+   +-----------+   |
-       *    |           |                        |   +---+        |
-       *                +------------------------+-->|fin| - - - -
-       *    |         +---+                      |   +---+
-       *     - - - - -|fin|<---------------------+
-       *              +---+
-       *
-       * @param {Number} [code] Status code explaining why the connection is closing
-       * @param {(String|Buffer)} [data] The reason why the connection is
-       *     closing
-       * @public
-       */
-      close(code, data) {
-        if (this.readyState === _WebSocket.CLOSED) return;
-        if (this.readyState === _WebSocket.CONNECTING) {
-          const msg = "WebSocket was closed before the connection was established";
-          abortHandshake(this, this._req, msg);
-          return;
-        }
-        if (this.readyState === _WebSocket.CLOSING) {
-          if (this._closeFrameSent && (this._closeFrameReceived || this._receiver._writableState.errorEmitted)) {
-            this._socket.end();
-          }
-          return;
-        }
-        this._readyState = _WebSocket.CLOSING;
-        this._sender.close(code, data, !this._isServer, (err4) => {
-          if (err4) return;
-          this._closeFrameSent = true;
-          if (this._closeFrameReceived || this._receiver._writableState.errorEmitted) {
-            this._socket.end();
-          }
-        });
-        setCloseTimer(this);
-      }
-      /**
-       * Pause the socket.
-       *
-       * @public
-       */
-      pause() {
-        if (this.readyState === _WebSocket.CONNECTING || this.readyState === _WebSocket.CLOSED) {
-          return;
-        }
-        this._paused = true;
-        this._socket.pause();
-      }
-      /**
-       * Send a ping.
-       *
-       * @param {*} [data] The data to send
-       * @param {Boolean} [mask] Indicates whether or not to mask `data`
-       * @param {Function} [cb] Callback which is executed when the ping is sent
-       * @public
-       */
-      ping(data, mask, cb) {
-        if (this.readyState === _WebSocket.CONNECTING) {
-          throw new Error("WebSocket is not open: readyState 0 (CONNECTING)");
-        }
-        if (typeof data === "function") {
-          cb = data;
-          data = mask = void 0;
-        } else if (typeof mask === "function") {
-          cb = mask;
-          mask = void 0;
-        }
-        if (typeof data === "number") data = data.toString();
-        if (this.readyState !== _WebSocket.OPEN) {
-          sendAfterClose(this, data, cb);
-          return;
-        }
-        if (mask === void 0) mask = !this._isServer;
-        this._sender.ping(data || EMPTY_BUFFER, mask, cb);
-      }
-      /**
-       * Send a pong.
-       *
-       * @param {*} [data] The data to send
-       * @param {Boolean} [mask] Indicates whether or not to mask `data`
-       * @param {Function} [cb] Callback which is executed when the pong is sent
-       * @public
-       */
-      pong(data, mask, cb) {
-        if (this.readyState === _WebSocket.CONNECTING) {
-          throw new Error("WebSocket is not open: readyState 0 (CONNECTING)");
-        }
-        if (typeof data === "function") {
-          cb = data;
-          data = mask = void 0;
-        } else if (typeof mask === "function") {
-          cb = mask;
-          mask = void 0;
-        }
-        if (typeof data === "number") data = data.toString();
-        if (this.readyState !== _WebSocket.OPEN) {
-          sendAfterClose(this, data, cb);
-          return;
-        }
-        if (mask === void 0) mask = !this._isServer;
-        this._sender.pong(data || EMPTY_BUFFER, mask, cb);
-      }
-      /**
-       * Resume the socket.
-       *
-       * @public
-       */
-      resume() {
-        if (this.readyState === _WebSocket.CONNECTING || this.readyState === _WebSocket.CLOSED) {
-          return;
-        }
-        this._paused = false;
-        if (!this._receiver._writableState.needDrain) this._socket.resume();
-      }
-      /**
-       * Send a data message.
-       *
-       * @param {*} data The message to send
-       * @param {Object} [options] Options object
-       * @param {Boolean} [options.binary] Specifies whether `data` is binary or
-       *     text
-       * @param {Boolean} [options.compress] Specifies whether or not to compress
-       *     `data`
-       * @param {Boolean} [options.fin=true] Specifies whether the fragment is the
-       *     last one
-       * @param {Boolean} [options.mask] Specifies whether or not to mask `data`
-       * @param {Function} [cb] Callback which is executed when data is written out
-       * @public
-       */
-      send(data, options, cb) {
-        if (this.readyState === _WebSocket.CONNECTING) {
-          throw new Error("WebSocket is not open: readyState 0 (CONNECTING)");
-        }
-        if (typeof options === "function") {
-          cb = options;
-          options = {};
-        }
-        if (typeof data === "number") data = data.toString();
-        if (this.readyState !== _WebSocket.OPEN) {
-          sendAfterClose(this, data, cb);
-          return;
-        }
-        const opts = {
-          binary: typeof data !== "string",
-          mask: !this._isServer,
-          compress: true,
-          fin: true,
-          ...options
-        };
-        if (!this._extensions[PerMessageDeflate2.extensionName]) {
-          opts.compress = false;
-        }
-        this._sender.send(data || EMPTY_BUFFER, opts, cb);
-      }
-      /**
-       * Forcibly close the connection.
-       *
-       * @public
-       */
-      terminate() {
-        if (this.readyState === _WebSocket.CLOSED) return;
-        if (this.readyState === _WebSocket.CONNECTING) {
-          const msg = "WebSocket was closed before the connection was established";
-          abortHandshake(this, this._req, msg);
-          return;
-        }
-        if (this._socket) {
-          this._readyState = _WebSocket.CLOSING;
-          this._socket.destroy();
-        }
-      }
-    };
-    Object.defineProperty(WebSocket2, "CONNECTING", {
-      enumerable: true,
-      value: readyStates.indexOf("CONNECTING")
-    });
-    Object.defineProperty(WebSocket2.prototype, "CONNECTING", {
-      enumerable: true,
-      value: readyStates.indexOf("CONNECTING")
-    });
-    Object.defineProperty(WebSocket2, "OPEN", {
-      enumerable: true,
-      value: readyStates.indexOf("OPEN")
-    });
-    Object.defineProperty(WebSocket2.prototype, "OPEN", {
-      enumerable: true,
-      value: readyStates.indexOf("OPEN")
-    });
-    Object.defineProperty(WebSocket2, "CLOSING", {
-      enumerable: true,
-      value: readyStates.indexOf("CLOSING")
-    });
-    Object.defineProperty(WebSocket2.prototype, "CLOSING", {
-      enumerable: true,
-      value: readyStates.indexOf("CLOSING")
-    });
-    Object.defineProperty(WebSocket2, "CLOSED", {
-      enumerable: true,
-      value: readyStates.indexOf("CLOSED")
-    });
-    Object.defineProperty(WebSocket2.prototype, "CLOSED", {
-      enumerable: true,
-      value: readyStates.indexOf("CLOSED")
-    });
-    [
-      "binaryType",
-      "bufferedAmount",
-      "extensions",
-      "isPaused",
-      "protocol",
-      "readyState",
-      "url"
-    ].forEach((property) => {
-      Object.defineProperty(WebSocket2.prototype, property, { enumerable: true });
-    });
-    ["open", "error", "close", "message"].forEach((method) => {
-      Object.defineProperty(WebSocket2.prototype, `on${method}`, {
-        enumerable: true,
-        get() {
-          for (const listener of this.listeners(method)) {
-            if (listener[kForOnEventAttribute]) return listener[kListener];
-          }
-          return null;
-        },
-        set(handler) {
-          for (const listener of this.listeners(method)) {
-            if (listener[kForOnEventAttribute]) {
-              this.removeListener(method, listener);
-              break;
-            }
-          }
-          if (typeof handler !== "function") return;
-          this.addEventListener(method, handler, {
-            [kForOnEventAttribute]: true
-          });
-        }
-      });
-    });
-    WebSocket2.prototype.addEventListener = addEventListener;
-    WebSocket2.prototype.removeEventListener = removeEventListener;
-    module2.exports = WebSocket2;
-    function initAsClient(websocket, address, protocols, options) {
-      const opts = {
-        allowSynchronousEvents: true,
-        autoPong: true,
-        closeTimeout: CLOSE_TIMEOUT,
-        protocolVersion: protocolVersions[1],
-        maxPayload: 100 * 1024 * 1024,
-        skipUTF8Validation: false,
-        perMessageDeflate: true,
-        followRedirects: false,
-        maxRedirects: 10,
-        ...options,
-        socketPath: void 0,
-        hostname: void 0,
-        protocol: void 0,
-        timeout: void 0,
-        method: "GET",
-        host: void 0,
-        path: void 0,
-        port: void 0
-      };
-      websocket._autoPong = opts.autoPong;
-      websocket._closeTimeout = opts.closeTimeout;
-      if (!protocolVersions.includes(opts.protocolVersion)) {
-        throw new RangeError(
-          `Unsupported protocol version: ${opts.protocolVersion} (supported versions: ${protocolVersions.join(", ")})`
-        );
-      }
-      let parsedUrl;
-      if (address instanceof URL2) {
-        parsedUrl = address;
-      } else {
-        try {
-          parsedUrl = new URL2(address);
-        } catch {
-          throw new SyntaxError(`Invalid URL: ${address}`);
-        }
-      }
-      if (parsedUrl.protocol === "http:") {
-        parsedUrl.protocol = "ws:";
-      } else if (parsedUrl.protocol === "https:") {
-        parsedUrl.protocol = "wss:";
-      }
-      websocket._url = parsedUrl.href;
-      const isSecure = parsedUrl.protocol === "wss:";
-      const isIpcUrl = parsedUrl.protocol === "ws+unix:";
-      let invalidUrlMessage;
-      if (parsedUrl.protocol !== "ws:" && !isSecure && !isIpcUrl) {
-        invalidUrlMessage = `The URL's protocol must be one of "ws:", "wss:", "http:", "https:", or "ws+unix:"`;
-      } else if (isIpcUrl && !parsedUrl.pathname) {
-        invalidUrlMessage = "The URL's pathname is empty";
-      } else if (parsedUrl.hash) {
-        invalidUrlMessage = "The URL contains a fragment identifier";
-      }
-      if (invalidUrlMessage) {
-        const err4 = new SyntaxError(invalidUrlMessage);
-        if (websocket._redirects === 0) {
-          throw err4;
-        } else {
-          emitErrorAndClose(websocket, err4);
-          return;
-        }
-      }
-      const defaultPort = isSecure ? 443 : 80;
-      const key = randomBytes4(16).toString("base64");
-      const request = isSecure ? https.request : http2.request;
-      const protocolSet = /* @__PURE__ */ new Set();
-      let perMessageDeflate;
-      opts.createConnection = opts.createConnection || (isSecure ? tlsConnect : netConnect);
-      opts.defaultPort = opts.defaultPort || defaultPort;
-      opts.port = parsedUrl.port || defaultPort;
-      opts.host = parsedUrl.hostname.startsWith("[") ? parsedUrl.hostname.slice(1, -1) : parsedUrl.hostname;
-      opts.headers = {
-        ...opts.headers,
-        "Sec-WebSocket-Version": opts.protocolVersion,
-        "Sec-WebSocket-Key": key,
-        Connection: "Upgrade",
-        Upgrade: "websocket"
-      };
-      opts.path = parsedUrl.pathname + parsedUrl.search;
-      opts.timeout = opts.handshakeTimeout;
-      if (opts.perMessageDeflate) {
-        perMessageDeflate = new PerMessageDeflate2({
-          ...opts.perMessageDeflate,
-          isServer: false,
-          maxPayload: opts.maxPayload
-        });
-        opts.headers["Sec-WebSocket-Extensions"] = format({
-          [PerMessageDeflate2.extensionName]: perMessageDeflate.offer()
-        });
-      }
-      if (protocols.length) {
-        for (const protocol of protocols) {
-          if (typeof protocol !== "string" || !subprotocolRegex.test(protocol) || protocolSet.has(protocol)) {
-            throw new SyntaxError(
-              "An invalid or duplicated subprotocol was specified"
-            );
-          }
-          protocolSet.add(protocol);
-        }
-        opts.headers["Sec-WebSocket-Protocol"] = protocols.join(",");
-      }
-      if (opts.origin) {
-        if (opts.protocolVersion < 13) {
-          opts.headers["Sec-WebSocket-Origin"] = opts.origin;
-        } else {
-          opts.headers.Origin = opts.origin;
-        }
-      }
-      if (parsedUrl.username || parsedUrl.password) {
-        opts.auth = `${parsedUrl.username}:${parsedUrl.password}`;
-      }
-      if (isIpcUrl) {
-        const parts = opts.path.split(":");
-        opts.socketPath = parts[0];
-        opts.path = parts[1];
-      }
-      let req;
-      if (opts.followRedirects) {
-        if (websocket._redirects === 0) {
-          websocket._originalIpc = isIpcUrl;
-          websocket._originalSecure = isSecure;
-          websocket._originalHostOrSocketPath = isIpcUrl ? opts.socketPath : parsedUrl.host;
-          const headers = options && options.headers;
-          options = { ...options, headers: {} };
-          if (headers) {
-            for (const [key2, value] of Object.entries(headers)) {
-              options.headers[key2.toLowerCase()] = value;
-            }
-          }
-        } else if (websocket.listenerCount("redirect") === 0) {
-          const isSameHost = isIpcUrl ? websocket._originalIpc ? opts.socketPath === websocket._originalHostOrSocketPath : false : websocket._originalIpc ? false : parsedUrl.host === websocket._originalHostOrSocketPath;
-          if (!isSameHost || websocket._originalSecure && !isSecure) {
-            delete opts.headers.authorization;
-            delete opts.headers.cookie;
-            if (!isSameHost) delete opts.headers.host;
-            opts.auth = void 0;
-          }
-        }
-        if (opts.auth && !options.headers.authorization) {
-          options.headers.authorization = "Basic " + Buffer.from(opts.auth).toString("base64");
-        }
-        req = websocket._req = request(opts);
-        if (websocket._redirects) {
-          websocket.emit("redirect", websocket.url, req);
-        }
-      } else {
-        req = websocket._req = request(opts);
-      }
-      if (opts.timeout) {
-        req.on("timeout", () => {
-          abortHandshake(websocket, req, "Opening handshake has timed out");
-        });
-      }
-      req.on("error", (err4) => {
-        if (req === null || req[kAborted]) return;
-        req = websocket._req = null;
-        emitErrorAndClose(websocket, err4);
-      });
-      req.on("response", (res) => {
-        const location = res.headers.location;
-        const statusCode = res.statusCode;
-        if (location && opts.followRedirects && statusCode >= 300 && statusCode < 400) {
-          if (++websocket._redirects > opts.maxRedirects) {
-            abortHandshake(websocket, req, "Maximum redirects exceeded");
-            return;
-          }
-          req.abort();
-          let addr;
-          try {
-            addr = new URL2(location, address);
-          } catch (e) {
-            const err4 = new SyntaxError(`Invalid URL: ${location}`);
-            emitErrorAndClose(websocket, err4);
-            return;
-          }
-          initAsClient(websocket, addr, protocols, options);
-        } else if (!websocket.emit("unexpected-response", req, res)) {
-          abortHandshake(
-            websocket,
-            req,
-            `Unexpected server response: ${res.statusCode}`
-          );
-        }
-      });
-      req.on("upgrade", (res, socket, head) => {
-        websocket.emit("upgrade", res);
-        if (websocket.readyState !== WebSocket2.CONNECTING) return;
-        req = websocket._req = null;
-        const upgrade = res.headers.upgrade;
-        if (upgrade === void 0 || upgrade.toLowerCase() !== "websocket") {
-          abortHandshake(websocket, socket, "Invalid Upgrade header");
-          return;
-        }
-        const digest = createHash4("sha1").update(key + GUID).digest("base64");
-        if (res.headers["sec-websocket-accept"] !== digest) {
-          abortHandshake(websocket, socket, "Invalid Sec-WebSocket-Accept header");
-          return;
-        }
-        const serverProt = res.headers["sec-websocket-protocol"];
-        let protError;
-        if (serverProt !== void 0) {
-          if (!protocolSet.size) {
-            protError = "Server sent a subprotocol but none was requested";
-          } else if (!protocolSet.has(serverProt)) {
-            protError = "Server sent an invalid subprotocol";
-          }
-        } else if (protocolSet.size) {
-          protError = "Server sent no subprotocol";
-        }
-        if (protError) {
-          abortHandshake(websocket, socket, protError);
-          return;
-        }
-        if (serverProt) websocket._protocol = serverProt;
-        const secWebSocketExtensions = res.headers["sec-websocket-extensions"];
-        if (secWebSocketExtensions !== void 0) {
-          if (!perMessageDeflate) {
-            const message = "Server sent a Sec-WebSocket-Extensions header but no extension was requested";
-            abortHandshake(websocket, socket, message);
-            return;
-          }
-          let extensions;
-          try {
-            extensions = parse3(secWebSocketExtensions);
-          } catch (err4) {
-            const message = "Invalid Sec-WebSocket-Extensions header";
-            abortHandshake(websocket, socket, message);
-            return;
-          }
-          const extensionNames = Object.keys(extensions);
-          if (extensionNames.length !== 1 || extensionNames[0] !== PerMessageDeflate2.extensionName) {
-            const message = "Server indicated an extension that was not requested";
-            abortHandshake(websocket, socket, message);
-            return;
-          }
-          try {
-            perMessageDeflate.accept(extensions[PerMessageDeflate2.extensionName]);
-          } catch (err4) {
-            const message = "Invalid Sec-WebSocket-Extensions header";
-            abortHandshake(websocket, socket, message);
-            return;
-          }
-          websocket._extensions[PerMessageDeflate2.extensionName] = perMessageDeflate;
-        }
-        websocket.setSocket(socket, head, {
-          allowSynchronousEvents: opts.allowSynchronousEvents,
-          generateMask: opts.generateMask,
-          maxPayload: opts.maxPayload,
-          skipUTF8Validation: opts.skipUTF8Validation
-        });
-      });
-      if (opts.finishRequest) {
-        opts.finishRequest(req, websocket);
-      } else {
-        req.end();
-      }
-    }
-    function emitErrorAndClose(websocket, err4) {
-      websocket._readyState = WebSocket2.CLOSING;
-      websocket._errorEmitted = true;
-      websocket.emit("error", err4);
-      websocket.emitClose();
-    }
-    function netConnect(options) {
-      options.path = options.socketPath;
-      return net.connect(options);
-    }
-    function tlsConnect(options) {
-      options.path = void 0;
-      if (!options.servername && options.servername !== "") {
-        options.servername = net.isIP(options.host) ? "" : options.host;
-      }
-      return tls.connect(options);
-    }
-    function abortHandshake(websocket, stream, message) {
-      websocket._readyState = WebSocket2.CLOSING;
-      const err4 = new Error(message);
-      Error.captureStackTrace(err4, abortHandshake);
-      if (stream.setHeader) {
-        stream[kAborted] = true;
-        stream.abort();
-        if (stream.socket && !stream.socket.destroyed) {
-          stream.socket.destroy();
-        }
-        process.nextTick(emitErrorAndClose, websocket, err4);
-      } else {
-        stream.destroy(err4);
-        stream.once("error", websocket.emit.bind(websocket, "error"));
-        stream.once("close", websocket.emitClose.bind(websocket));
-      }
-    }
-    function sendAfterClose(websocket, data, cb) {
-      if (data) {
-        const length = isBlob(data) ? data.size : toBuffer(data).length;
-        if (websocket._socket) websocket._sender._bufferedBytes += length;
-        else websocket._bufferedAmount += length;
-      }
-      if (cb) {
-        const err4 = new Error(
-          `WebSocket is not open: readyState ${websocket.readyState} (${readyStates[websocket.readyState]})`
-        );
-        process.nextTick(cb, err4);
-      }
-    }
-    function receiverOnConclude(code, reason) {
-      const websocket = this[kWebSocket];
-      websocket._closeFrameReceived = true;
-      websocket._closeMessage = reason;
-      websocket._closeCode = code;
-      if (websocket._socket[kWebSocket] === void 0) return;
-      websocket._socket.removeListener("data", socketOnData);
-      process.nextTick(resume, websocket._socket);
-      if (code === 1005) websocket.close();
-      else websocket.close(code, reason);
-    }
-    function receiverOnDrain() {
-      const websocket = this[kWebSocket];
-      if (!websocket.isPaused) websocket._socket.resume();
-    }
-    function receiverOnError(err4) {
-      const websocket = this[kWebSocket];
-      if (websocket._socket[kWebSocket] !== void 0) {
-        websocket._socket.removeListener("data", socketOnData);
-        process.nextTick(resume, websocket._socket);
-        websocket.close(err4[kStatusCode]);
-      }
-      if (!websocket._errorEmitted) {
-        websocket._errorEmitted = true;
-        websocket.emit("error", err4);
-      }
-    }
-    function receiverOnFinish() {
-      this[kWebSocket].emitClose();
-    }
-    function receiverOnMessage(data, isBinary) {
-      this[kWebSocket].emit("message", data, isBinary);
-    }
-    function receiverOnPing(data) {
-      const websocket = this[kWebSocket];
-      if (websocket._autoPong) websocket.pong(data, !this._isServer, NOOP);
-      websocket.emit("ping", data);
-    }
-    function receiverOnPong(data) {
-      this[kWebSocket].emit("pong", data);
-    }
-    function resume(stream) {
-      stream.resume();
-    }
-    function senderOnError(err4) {
-      const websocket = this[kWebSocket];
-      if (websocket.readyState === WebSocket2.CLOSED) return;
-      if (websocket.readyState === WebSocket2.OPEN) {
-        websocket._readyState = WebSocket2.CLOSING;
-        setCloseTimer(websocket);
-      }
-      this._socket.end();
-      if (!websocket._errorEmitted) {
-        websocket._errorEmitted = true;
-        websocket.emit("error", err4);
-      }
-    }
-    function setCloseTimer(websocket) {
-      websocket._closeTimer = setTimeout(
-        websocket._socket.destroy.bind(websocket._socket),
-        websocket._closeTimeout
-      );
-    }
-    function socketOnClose() {
-      const websocket = this[kWebSocket];
-      this.removeListener("close", socketOnClose);
-      this.removeListener("data", socketOnData);
-      this.removeListener("end", socketOnEnd);
-      websocket._readyState = WebSocket2.CLOSING;
-      if (!this._readableState.endEmitted && !websocket._closeFrameReceived && !websocket._receiver._writableState.errorEmitted && this._readableState.length !== 0) {
-        const chunk = this.read(this._readableState.length);
-        websocket._receiver.write(chunk);
-      }
-      websocket._receiver.end();
-      this[kWebSocket] = void 0;
-      clearTimeout(websocket._closeTimer);
-      if (websocket._receiver._writableState.finished || websocket._receiver._writableState.errorEmitted) {
-        websocket.emitClose();
-      } else {
-        websocket._receiver.on("error", receiverOnFinish);
-        websocket._receiver.on("finish", receiverOnFinish);
-      }
-    }
-    function socketOnData(chunk) {
-      if (!this[kWebSocket]._receiver.write(chunk)) {
-        this.pause();
-      }
-    }
-    function socketOnEnd() {
-      const websocket = this[kWebSocket];
-      websocket._readyState = WebSocket2.CLOSING;
-      websocket._receiver.end();
-      this.end();
-    }
-    function socketOnError() {
-      const websocket = this[kWebSocket];
-      this.removeListener("error", socketOnError);
-      this.on("error", NOOP);
-      if (websocket) {
-        websocket._readyState = WebSocket2.CLOSING;
-        this.destroy();
-      }
-    }
-  }
-});
-
-// node_modules/ws/lib/stream.js
-var require_stream = __commonJS({
-  "node_modules/ws/lib/stream.js"(exports2, module2) {
-    "use strict";
-    var WebSocket2 = require_websocket();
-    var { Duplex } = require("stream");
-    function emitClose(stream) {
-      stream.emit("close");
-    }
-    function duplexOnEnd() {
-      if (!this.destroyed && this._writableState.finished) {
-        this.destroy();
-      }
-    }
-    function duplexOnError(err4) {
-      this.removeListener("error", duplexOnError);
-      this.destroy();
-      if (this.listenerCount("error") === 0) {
-        this.emit("error", err4);
-      }
-    }
-    function createWebSocketStream2(ws, options) {
-      let terminateOnDestroy = true;
-      const duplex = new Duplex({
-        ...options,
-        autoDestroy: false,
-        emitClose: false,
-        objectMode: false,
-        writableObjectMode: false
-      });
-      ws.on("message", function message(msg, isBinary) {
-        const data = !isBinary && duplex._readableState.objectMode ? msg.toString() : msg;
-        if (!duplex.push(data)) ws.pause();
-      });
-      ws.once("error", function error(err4) {
-        if (duplex.destroyed) return;
-        terminateOnDestroy = false;
-        duplex.destroy(err4);
-      });
-      ws.once("close", function close() {
-        if (duplex.destroyed) return;
-        duplex.push(null);
-      });
-      duplex._destroy = function(err4, callback) {
-        if (ws.readyState === ws.CLOSED) {
-          callback(err4);
-          process.nextTick(emitClose, duplex);
-          return;
-        }
-        let called = false;
-        ws.once("error", function error(err5) {
-          called = true;
-          callback(err5);
-        });
-        ws.once("close", function close() {
-          if (!called) callback(err4);
-          process.nextTick(emitClose, duplex);
-        });
-        if (terminateOnDestroy) ws.terminate();
-      };
-      duplex._final = function(callback) {
-        if (ws.readyState === ws.CONNECTING) {
-          ws.once("open", function open() {
-            duplex._final(callback);
-          });
-          return;
-        }
-        if (ws._socket === null) return;
-        if (ws._socket._writableState.finished) {
-          callback();
-          if (duplex._readableState.endEmitted) duplex.destroy();
-        } else {
-          ws._socket.once("finish", function finish() {
-            callback();
-          });
-          ws.close();
-        }
-      };
-      duplex._read = function() {
-        if (ws.isPaused) ws.resume();
-      };
-      duplex._write = function(chunk, encoding, callback) {
-        if (ws.readyState === ws.CONNECTING) {
-          ws.once("open", function open() {
-            duplex._write(chunk, encoding, callback);
-          });
-          return;
-        }
-        ws.send(chunk, callback);
-      };
-      duplex.on("end", duplexOnEnd);
-      duplex.on("error", duplexOnError);
-      return duplex;
-    }
-    module2.exports = createWebSocketStream2;
-  }
-});
-
-// node_modules/ws/lib/subprotocol.js
-var require_subprotocol = __commonJS({
-  "node_modules/ws/lib/subprotocol.js"(exports2, module2) {
-    "use strict";
-    var { tokenChars } = require_validation();
-    function parse3(header) {
-      const protocols = /* @__PURE__ */ new Set();
-      let start = -1;
-      let end = -1;
-      let i = 0;
-      for (i; i < header.length; i++) {
-        const code = header.charCodeAt(i);
-        if (end === -1 && tokenChars[code] === 1) {
-          if (start === -1) start = i;
-        } else if (i !== 0 && (code === 32 || code === 9)) {
-          if (end === -1 && start !== -1) end = i;
-        } else if (code === 44) {
-          if (start === -1) {
-            throw new SyntaxError(`Unexpected character at index ${i}`);
-          }
-          if (end === -1) end = i;
-          const protocol2 = header.slice(start, end);
-          if (protocols.has(protocol2)) {
-            throw new SyntaxError(`The "${protocol2}" subprotocol is duplicated`);
-          }
-          protocols.add(protocol2);
-          start = end = -1;
-        } else {
-          throw new SyntaxError(`Unexpected character at index ${i}`);
-        }
-      }
-      if (start === -1 || end !== -1) {
-        throw new SyntaxError("Unexpected end of input");
-      }
-      const protocol = header.slice(start, i);
-      if (protocols.has(protocol)) {
-        throw new SyntaxError(`The "${protocol}" subprotocol is duplicated`);
-      }
-      protocols.add(protocol);
-      return protocols;
-    }
-    module2.exports = { parse: parse3 };
-  }
-});
-
-// node_modules/ws/lib/websocket-server.js
-var require_websocket_server = __commonJS({
-  "node_modules/ws/lib/websocket-server.js"(exports2, module2) {
-    "use strict";
-    var EventEmitter2 = require("events");
-    var http2 = require("http");
-    var { Duplex } = require("stream");
-    var { createHash: createHash4 } = require("crypto");
-    var extension2 = require_extension();
-    var PerMessageDeflate2 = require_permessage_deflate();
-    var subprotocol2 = require_subprotocol();
-    var WebSocket2 = require_websocket();
-    var { CLOSE_TIMEOUT, GUID, kWebSocket } = require_constants();
-    var keyRegex = /^[+/0-9A-Za-z]{22}==$/;
-    var RUNNING = 0;
-    var CLOSING = 1;
-    var CLOSED = 2;
-    var WebSocketServer2 = class extends EventEmitter2 {
-      /**
-       * Create a `WebSocketServer` instance.
-       *
-       * @param {Object} options Configuration options
-       * @param {Boolean} [options.allowSynchronousEvents=true] Specifies whether
-       *     any of the `'message'`, `'ping'`, and `'pong'` events can be emitted
-       *     multiple times in the same tick
-       * @param {Boolean} [options.autoPong=true] Specifies whether or not to
-       *     automatically send a pong in response to a ping
-       * @param {Number} [options.backlog=511] The maximum length of the queue of
-       *     pending connections
-       * @param {Boolean} [options.clientTracking=true] Specifies whether or not to
-       *     track clients
-       * @param {Number} [options.closeTimeout=30000] Duration in milliseconds to
-       *     wait for the closing handshake to finish after `websocket.close()` is
-       *     called
-       * @param {Function} [options.handleProtocols] A hook to handle protocols
-       * @param {String} [options.host] The hostname where to bind the server
-       * @param {Number} [options.maxPayload=104857600] The maximum allowed message
-       *     size
-       * @param {Boolean} [options.noServer=false] Enable no server mode
-       * @param {String} [options.path] Accept only connections matching this path
-       * @param {(Boolean|Object)} [options.perMessageDeflate=false] Enable/disable
-       *     permessage-deflate
-       * @param {Number} [options.port] The port where to bind the server
-       * @param {(http.Server|https.Server)} [options.server] A pre-created HTTP/S
-       *     server to use
-       * @param {Boolean} [options.skipUTF8Validation=false] Specifies whether or
-       *     not to skip UTF-8 validation for text and close messages
-       * @param {Function} [options.verifyClient] A hook to reject connections
-       * @param {Function} [options.WebSocket=WebSocket] Specifies the `WebSocket`
-       *     class to use. It must be the `WebSocket` class or class that extends it
-       * @param {Function} [callback] A listener for the `listening` event
-       */
-      constructor(options, callback) {
-        super();
-        options = {
-          allowSynchronousEvents: true,
-          autoPong: true,
-          maxPayload: 100 * 1024 * 1024,
-          skipUTF8Validation: false,
-          perMessageDeflate: false,
-          handleProtocols: null,
-          clientTracking: true,
-          closeTimeout: CLOSE_TIMEOUT,
-          verifyClient: null,
-          noServer: false,
-          backlog: null,
-          // use default (511 as implemented in net.js)
-          server: null,
-          host: null,
-          path: null,
-          port: null,
-          WebSocket: WebSocket2,
-          ...options
-        };
-        if (options.port == null && !options.server && !options.noServer || options.port != null && (options.server || options.noServer) || options.server && options.noServer) {
-          throw new TypeError(
-            'One and only one of the "port", "server", or "noServer" options must be specified'
-          );
-        }
-        if (options.port != null) {
-          this._server = http2.createServer((req, res) => {
-            const body = http2.STATUS_CODES[426];
-            res.writeHead(426, {
-              "Content-Length": body.length,
-              "Content-Type": "text/plain"
-            });
-            res.end(body);
-          });
-          this._server.listen(
-            options.port,
-            options.host,
-            options.backlog,
-            callback
-          );
-        } else if (options.server) {
-          this._server = options.server;
-        }
-        if (this._server) {
-          const emitConnection = this.emit.bind(this, "connection");
-          this._removeListeners = addListeners(this._server, {
-            listening: this.emit.bind(this, "listening"),
-            error: this.emit.bind(this, "error"),
-            upgrade: (req, socket, head) => {
-              this.handleUpgrade(req, socket, head, emitConnection);
-            }
-          });
-        }
-        if (options.perMessageDeflate === true) options.perMessageDeflate = {};
-        if (options.clientTracking) {
-          this.clients = /* @__PURE__ */ new Set();
-          this._shouldEmitClose = false;
-        }
-        this.options = options;
-        this._state = RUNNING;
-      }
-      /**
-       * Returns the bound address, the address family name, and port of the server
-       * as reported by the operating system if listening on an IP socket.
-       * If the server is listening on a pipe or UNIX domain socket, the name is
-       * returned as a string.
-       *
-       * @return {(Object|String|null)} The address of the server
-       * @public
-       */
-      address() {
-        if (this.options.noServer) {
-          throw new Error('The server is operating in "noServer" mode');
-        }
-        if (!this._server) return null;
-        return this._server.address();
-      }
-      /**
-       * Stop the server from accepting new connections and emit the `'close'` event
-       * when all existing connections are closed.
-       *
-       * @param {Function} [cb] A one-time listener for the `'close'` event
-       * @public
-       */
-      close(cb) {
-        if (this._state === CLOSED) {
-          if (cb) {
-            this.once("close", () => {
-              cb(new Error("The server is not running"));
-            });
-          }
-          process.nextTick(emitClose, this);
-          return;
-        }
-        if (cb) this.once("close", cb);
-        if (this._state === CLOSING) return;
-        this._state = CLOSING;
-        if (this.options.noServer || this.options.server) {
-          if (this._server) {
-            this._removeListeners();
-            this._removeListeners = this._server = null;
-          }
-          if (this.clients) {
-            if (!this.clients.size) {
-              process.nextTick(emitClose, this);
-            } else {
-              this._shouldEmitClose = true;
-            }
-          } else {
-            process.nextTick(emitClose, this);
-          }
-        } else {
-          const server = this._server;
-          this._removeListeners();
-          this._removeListeners = this._server = null;
-          server.close(() => {
-            emitClose(this);
-          });
-        }
-      }
-      /**
-       * See if a given request should be handled by this server instance.
-       *
-       * @param {http.IncomingMessage} req Request object to inspect
-       * @return {Boolean} `true` if the request is valid, else `false`
-       * @public
-       */
-      shouldHandle(req) {
-        if (this.options.path) {
-          const index = req.url.indexOf("?");
-          const pathname = index !== -1 ? req.url.slice(0, index) : req.url;
-          if (pathname !== this.options.path) return false;
-        }
-        return true;
-      }
-      /**
-       * Handle a HTTP Upgrade request.
-       *
-       * @param {http.IncomingMessage} req The request object
-       * @param {Duplex} socket The network socket between the server and client
-       * @param {Buffer} head The first packet of the upgraded stream
-       * @param {Function} cb Callback
-       * @public
-       */
-      handleUpgrade(req, socket, head, cb) {
-        socket.on("error", socketOnError);
-        const key = req.headers["sec-websocket-key"];
-        const upgrade = req.headers.upgrade;
-        const version = +req.headers["sec-websocket-version"];
-        if (req.method !== "GET") {
-          const message = "Invalid HTTP method";
-          abortHandshakeOrEmitwsClientError(this, req, socket, 405, message);
-          return;
-        }
-        if (upgrade === void 0 || upgrade.toLowerCase() !== "websocket") {
-          const message = "Invalid Upgrade header";
-          abortHandshakeOrEmitwsClientError(this, req, socket, 400, message);
-          return;
-        }
-        if (key === void 0 || !keyRegex.test(key)) {
-          const message = "Missing or invalid Sec-WebSocket-Key header";
-          abortHandshakeOrEmitwsClientError(this, req, socket, 400, message);
-          return;
-        }
-        if (version !== 13 && version !== 8) {
-          const message = "Missing or invalid Sec-WebSocket-Version header";
-          abortHandshakeOrEmitwsClientError(this, req, socket, 400, message, {
-            "Sec-WebSocket-Version": "13, 8"
-          });
-          return;
-        }
-        if (!this.shouldHandle(req)) {
-          abortHandshake(socket, 400);
-          return;
-        }
-        const secWebSocketProtocol = req.headers["sec-websocket-protocol"];
-        let protocols = /* @__PURE__ */ new Set();
-        if (secWebSocketProtocol !== void 0) {
-          try {
-            protocols = subprotocol2.parse(secWebSocketProtocol);
-          } catch (err4) {
-            const message = "Invalid Sec-WebSocket-Protocol header";
-            abortHandshakeOrEmitwsClientError(this, req, socket, 400, message);
-            return;
-          }
-        }
-        const secWebSocketExtensions = req.headers["sec-websocket-extensions"];
-        const extensions = {};
-        if (this.options.perMessageDeflate && secWebSocketExtensions !== void 0) {
-          const perMessageDeflate = new PerMessageDeflate2({
-            ...this.options.perMessageDeflate,
-            isServer: true,
-            maxPayload: this.options.maxPayload
-          });
-          try {
-            const offers = extension2.parse(secWebSocketExtensions);
-            if (offers[PerMessageDeflate2.extensionName]) {
-              perMessageDeflate.accept(offers[PerMessageDeflate2.extensionName]);
-              extensions[PerMessageDeflate2.extensionName] = perMessageDeflate;
-            }
-          } catch (err4) {
-            const message = "Invalid or unacceptable Sec-WebSocket-Extensions header";
-            abortHandshakeOrEmitwsClientError(this, req, socket, 400, message);
-            return;
-          }
-        }
-        if (this.options.verifyClient) {
-          const info = {
-            origin: req.headers[`${version === 8 ? "sec-websocket-origin" : "origin"}`],
-            secure: !!(req.socket.authorized || req.socket.encrypted),
-            req
-          };
-          if (this.options.verifyClient.length === 2) {
-            this.options.verifyClient(info, (verified, code, message, headers) => {
-              if (!verified) {
-                return abortHandshake(socket, code || 401, message, headers);
-              }
-              this.completeUpgrade(
-                extensions,
-                key,
-                protocols,
-                req,
-                socket,
-                head,
-                cb
-              );
-            });
-            return;
-          }
-          if (!this.options.verifyClient(info)) return abortHandshake(socket, 401);
-        }
-        this.completeUpgrade(extensions, key, protocols, req, socket, head, cb);
-      }
-      /**
-       * Upgrade the connection to WebSocket.
-       *
-       * @param {Object} extensions The accepted extensions
-       * @param {String} key The value of the `Sec-WebSocket-Key` header
-       * @param {Set} protocols The subprotocols
-       * @param {http.IncomingMessage} req The request object
-       * @param {Duplex} socket The network socket between the server and client
-       * @param {Buffer} head The first packet of the upgraded stream
-       * @param {Function} cb Callback
-       * @throws {Error} If called more than once with the same socket
-       * @private
-       */
-      completeUpgrade(extensions, key, protocols, req, socket, head, cb) {
-        if (!socket.readable || !socket.writable) return socket.destroy();
-        if (socket[kWebSocket]) {
-          throw new Error(
-            "server.handleUpgrade() was called more than once with the same socket, possibly due to a misconfiguration"
-          );
-        }
-        if (this._state > RUNNING) return abortHandshake(socket, 503);
-        const digest = createHash4("sha1").update(key + GUID).digest("base64");
-        const headers = [
-          "HTTP/1.1 101 Switching Protocols",
-          "Upgrade: websocket",
-          "Connection: Upgrade",
-          `Sec-WebSocket-Accept: ${digest}`
-        ];
-        const ws = new this.options.WebSocket(null, void 0, this.options);
-        if (protocols.size) {
-          const protocol = this.options.handleProtocols ? this.options.handleProtocols(protocols, req) : protocols.values().next().value;
-          if (protocol) {
-            headers.push(`Sec-WebSocket-Protocol: ${protocol}`);
-            ws._protocol = protocol;
-          }
-        }
-        if (extensions[PerMessageDeflate2.extensionName]) {
-          const params = extensions[PerMessageDeflate2.extensionName].params;
-          const value = extension2.format({
-            [PerMessageDeflate2.extensionName]: [params]
-          });
-          headers.push(`Sec-WebSocket-Extensions: ${value}`);
-          ws._extensions = extensions;
-        }
-        this.emit("headers", headers, req);
-        socket.write(headers.concat("\r\n").join("\r\n"));
-        socket.removeListener("error", socketOnError);
-        ws.setSocket(socket, head, {
-          allowSynchronousEvents: this.options.allowSynchronousEvents,
-          maxPayload: this.options.maxPayload,
-          skipUTF8Validation: this.options.skipUTF8Validation
-        });
-        if (this.clients) {
-          this.clients.add(ws);
-          ws.on("close", () => {
-            this.clients.delete(ws);
-            if (this._shouldEmitClose && !this.clients.size) {
-              process.nextTick(emitClose, this);
-            }
-          });
-        }
-        cb(ws, req);
-      }
-    };
-    module2.exports = WebSocketServer2;
-    function addListeners(server, map) {
-      for (const event of Object.keys(map)) server.on(event, map[event]);
-      return function removeListeners() {
-        for (const event of Object.keys(map)) {
-          server.removeListener(event, map[event]);
-        }
-      };
-    }
-    function emitClose(server) {
-      server._state = CLOSED;
-      server.emit("close");
-    }
-    function socketOnError() {
-      this.destroy();
-    }
-    function abortHandshake(socket, code, message, headers) {
-      message = message || http2.STATUS_CODES[code];
-      headers = {
-        Connection: "close",
-        "Content-Type": "text/html",
-        "Content-Length": Buffer.byteLength(message),
-        ...headers
-      };
-      socket.once("finish", socket.destroy);
-      socket.end(
-        `HTTP/1.1 ${code} ${http2.STATUS_CODES[code]}\r
-` + Object.keys(headers).map((h) => `${h}: ${headers[h]}`).join("\r\n") + "\r\n\r\n" + message
-      );
-    }
-    function abortHandshakeOrEmitwsClientError(server, req, socket, code, message, headers) {
-      if (server.listenerCount("wsClientError")) {
-        const err4 = new Error(message);
-        Error.captureStackTrace(err4, abortHandshakeOrEmitwsClientError);
-        server.emit("wsClientError", err4, socket, req);
-      } else {
-        abortHandshake(socket, code, message, headers);
-      }
-    }
   }
 });
 
@@ -6474,9 +3109,7 @@ var init_linter = __esm({
     init_lexer();
     init_parser();
     FLLinter = class {
-      constructor() {
-        this.rules = [];
-      }
+      rules = [];
       addRule(rule) {
         this.rules.push(rule);
         return this;
@@ -6516,8 +3149,8 @@ var init_linter = __esm({
 });
 
 // src/cli.ts
-var fs12 = __toESM(require("fs"));
-var path9 = __toESM(require("path"));
+var fs15 = __toESM(require("fs"));
+var path12 = __toESM(require("path"));
 var readline = __toESM(require("readline"));
 init_lexer();
 init_parser();
@@ -6548,10 +3181,8 @@ var BUILTIN_TYPES = /* @__PURE__ */ new Map([
   ["list", { params: [{ kind: "type", name: "any" }], returnType: { kind: "type", name: "array<any>" } }]
 ]);
 var TypeChecker = class {
-  constructor() {
-    this.functionTypes = /* @__PURE__ */ new Map();
-    this.variableTypes = /* @__PURE__ */ new Map();
-  }
+  functionTypes = /* @__PURE__ */ new Map();
+  variableTypes = /* @__PURE__ */ new Map();
   /**
    * Register a function type (from FUNC block with type annotations)
    */
@@ -6766,9 +3397,10 @@ function toFlType(typeName) {
   }
 }
 var RuntimeTypeChecker = class {
+  strict;
+  // 함수 이름 → 타입 시그니처 (타입 어노테이션이 있는 함수만 등록)
+  funcTypes = /* @__PURE__ */ new Map();
   constructor(strict = false) {
-    // 함수 이름 → 타입 시그니처 (타입 어노테이션이 있는 함수만 등록)
-    this.funcTypes = /* @__PURE__ */ new Map();
     this.strict = strict;
   }
   get isStrict() {
@@ -6834,13 +3466,14 @@ var RuntimeTypeChecker = class {
 
 // src/logger.ts
 var StructuredLogger = class {
+  logLevelOrder = {
+    debug: 0,
+    info: 1,
+    warn: 2,
+    error: 3
+  };
+  currentLogLevel;
   constructor(initialLevel) {
-    this.logLevelOrder = {
-      debug: 0,
-      info: 1,
-      warn: 2,
-      error: 3
-    };
     const envLevel = process.env.LOG_LEVEL;
     this.currentLogLevel = initialLevel || envLevel || "info";
     if (process.env.DEBUG_LOGGER) {
@@ -6895,9 +3528,7 @@ function getGlobalLogger() {
 
 // src/interpreter-scope.ts
 var ScopeStack = class {
-  constructor() {
-    this.stack = [/* @__PURE__ */ new Map()];
-  }
+  stack = [/* @__PURE__ */ new Map()];
   /** 스코프 체인 역방향 탐색 — 가장 안쪽 스코프 우선 */
   get(name) {
     for (let i = this.stack.length - 1; i >= 0; i--) {
@@ -6970,9 +3601,12 @@ var ScopeStack = class {
 
 // src/web-search-adapter.ts
 var WebSearchAdapter = class {
+  cache;
+  apiKey;
+  apiProvider;
+  cacheTtlMs = 24 * 60 * 60 * 1e3;
   // 24 hours
   constructor(apiKey, provider = "mock") {
-    this.cacheTtlMs = 24 * 60 * 60 * 1e3;
     this.cache = /* @__PURE__ */ new Map();
     this.apiKey = apiKey;
     this.apiProvider = provider;
@@ -7219,11 +3853,14 @@ var WebSearchAdapter = class {
 var fs = __toESM(require("fs"));
 var path = __toESM(require("path"));
 var LearnedFactsStore = class {
+  filePath;
+  facts;
+  defaultTtlDays = 30;
+  autoSaveInterval = 5e3;
+  // Auto-save every 5 seconds
+  isDirty = false;
+  autoSaveTimer;
   constructor(filePath = "./data/learned-facts.json", defaultTtlDays = 30) {
-    this.defaultTtlDays = 30;
-    this.autoSaveInterval = 5e3;
-    // Auto-save every 5 seconds
-    this.isDirty = false;
     this.filePath = filePath;
     this.facts = /* @__PURE__ */ new Map();
     this.defaultTtlDays = defaultTtlDays;
@@ -7434,12 +4071,12 @@ var LearnedFactsStore = class {
 
 // src/async-runtime.ts
 var FreeLangPromise = class _FreeLangPromise {
+  state = "pending";
+  value = void 0;
+  error = null;
+  resolvers = [];
+  rejecters = [];
   constructor(executor) {
-    this.state = "pending";
-    this.value = void 0;
-    this.error = null;
-    this.resolvers = [];
-    this.rejecters = [];
     try {
       executor(this.resolve.bind(this), this.reject.bind(this));
     } catch (e) {
@@ -7645,7 +4282,7 @@ function rejectedPromise(error) {
 }
 
 // src/lazy-seq.ts
-var LAZY_SEQ = /* @__PURE__ */ Symbol("LAZY_SEQ");
+var LAZY_SEQ = Symbol("LAZY_SEQ");
 function lazySeq(head, tail) {
   return { [LAZY_SEQ]: true, head, tail };
 }
@@ -7699,6 +4336,7 @@ function genId() {
   return `ctx-${Date.now()}-${++_idCounter}`;
 }
 var ContextManager = class {
+  window;
   constructor(maxTokens = 4096, strategy = "priority") {
     this.window = {
       maxTokens,
@@ -7858,9 +4496,7 @@ function fromThrown(e, code = "UNKNOWN") {
 
 // src/error-system.ts
 var AIErrorSystem = class {
-  constructor() {
-    this.strategies = [];
-  }
+  strategies = [];
   addStrategy(s) {
     this.strategies.push(s);
     return this;
@@ -7923,9 +4559,7 @@ defaultErrorSystem.addStrategy({
 
 // src/tool-registry.ts
 var ToolRegistry = class {
-  constructor() {
-    this.tools = /* @__PURE__ */ new Map();
-  }
+  tools = /* @__PURE__ */ new Map();
   /** 도구 등록 (chainable) */
   register(tool) {
     this.tools.set(tool.name, tool);
@@ -8070,12 +4704,10 @@ globalToolRegistry.register({
 
 // src/memory-system.ts
 var MemorySystem = class {
-  constructor() {
-    this.longTerm = /* @__PURE__ */ new Map();
-    this.shortTerm = /* @__PURE__ */ new Map();
-    this.episodes = [];
-    this.working = null;
-  }
+  longTerm = /* @__PURE__ */ new Map();
+  shortTerm = /* @__PURE__ */ new Map();
+  episodes = [];
+  working = null;
   // 저장
   remember(key, value, options = {}) {
     const entry = {
@@ -8185,9 +4817,7 @@ function tfidf(query, doc) {
   return overlap / (Math.sqrt(query.length) * Math.sqrt(doc.length));
 }
 var RAGStore = class {
-  constructor() {
-    this.docs = [];
-  }
+  docs = [];
   // 문서 추가
   add(doc) {
     this.docs.push(doc);
@@ -8234,11 +4864,9 @@ var globalRAG = new RAGStore();
 
 // src/multi-agent.ts
 var MessageBus = class {
-  constructor() {
-    this.agents = /* @__PURE__ */ new Map();
-    this.log = [];
-    this.msgCounter = 0;
-  }
+  agents = /* @__PURE__ */ new Map();
+  log = [];
+  msgCounter = 0;
   // 에이전트 등록
   spawn(id, handler) {
     const handle = { id, handler, inbox: [], running: true };
@@ -8311,9 +4939,7 @@ var globalBus = new MessageBus();
 
 // src/try-reason.ts
 var TryReasoner = class {
-  constructor() {
-    this.history = [];
-  }
+  history = [];
   async run(config) {
     const errors = [];
     for (let i = 0; i < config.attempts.length; i++) {
@@ -8373,13 +4999,10 @@ async function tryWithFallback(fn, fallback) {
 // src/streaming.ts
 var import_events = require("events");
 var FLStream = class extends import_events.EventEmitter {
-  constructor() {
-    super(...arguments);
-    this.chunks = [];
-    this.chunkIndex = 0;
-    this._done = false;
-    this._collected = "";
-  }
+  chunks = [];
+  chunkIndex = 0;
+  _done = false;
+  _collected = "";
   write(content) {
     if (this._done) return;
     const chunk = {
@@ -8525,6 +5148,7 @@ var FL_EXAMPLES = [
   { concept: "SELF-IMPROVE", code: "(self-improve :target $code :evaluate score-fn :improve enhance-fn :iterations 3)", description: "\uC790\uAE30 \uAC1C\uC120", difficulty: "advanced", tags: ["ai", "improve"] }
 ];
 var FLTutor = class {
+  examples;
   constructor(examples = FL_EXAMPLES) {
     this.examples = examples.map((e) => ({ ...e, tags: [...e.tags] }));
   }
@@ -8597,9 +5221,11 @@ var globalTutor = new FLTutor();
 
 // src/reasoning-debugger.ts
 var ReasoningTrace = class {
+  root;
+  current;
+  stack = [];
+  nodeCounter = 0;
   constructor(label) {
-    this.stack = [];
-    this.nodeCounter = 0;
     this.root = this.makeNode("thought", label);
     this.current = this.root;
   }
@@ -8731,6 +5357,7 @@ For each step: observe \u2192 think \u2192 act \u2192 verify.`
   })
 };
 var PromptCompiler = class {
+  target;
   constructor(target = "claude") {
     this.target = target;
   }
@@ -8797,9 +5424,7 @@ var globalCompiler = new PromptCompiler("claude");
 
 // src/fl-sdk.ts
 var FLCodeBuilder = class {
-  constructor() {
-    this.lines = [];
-  }
+  lines = [];
   // 기본 폼
   define(name, value) {
     this.lines.push(`(define ${name} ${value})`);
@@ -8852,30 +5477,28 @@ var FLCodeBuilder = class {
   }
 };
 var FLSDK = class {
-  constructor() {
-    this.version = "9.0.0";
-    this.features = [
-      "maybe",
-      "cot",
-      "tot",
-      "reflect",
-      "context",
-      "result",
-      "fl-try",
-      "use-tool",
-      "agent",
-      "self-improve",
-      "memory",
-      "rag",
-      "multi-agent",
-      "try-reason",
-      "streaming",
-      "quality-loop",
-      "tutor",
-      "debugger",
-      "prompt-compiler"
-    ];
-  }
+  version = "9.0.0";
+  features = [
+    "maybe",
+    "cot",
+    "tot",
+    "reflect",
+    "context",
+    "result",
+    "fl-try",
+    "use-tool",
+    "agent",
+    "self-improve",
+    "memory",
+    "rag",
+    "multi-agent",
+    "try-reason",
+    "streaming",
+    "quality-loop",
+    "tutor",
+    "debugger",
+    "prompt-compiler"
+  ];
   // 코드 빌더 생성
   builder() {
     return new FLCodeBuilder();
@@ -9105,10 +5728,8 @@ var globalDebater = new Debater();
 
 // src/checkpoint.ts
 var CheckpointManager = class {
-  constructor() {
-    this.checkpoints = /* @__PURE__ */ new Map();
-    this.depth = 0;
-  }
+  checkpoints = /* @__PURE__ */ new Map();
+  depth = 0;
   /** 상태 저장 (깊은 복사) */
   save(name, state) {
     const cloned = typeof structuredClone === "function" ? structuredClone(state) : JSON.parse(JSON.stringify(state));
@@ -9215,6 +5836,7 @@ function scoreStrategy(problem, strategy) {
   return { strategy, score, reason };
 }
 var MetaReasoner = class {
+  strategies;
   constructor(strategies = [...ALL_STRATEGIES]) {
     this.strategies = strategies;
   }
@@ -9237,9 +5859,7 @@ var globalMetaReasoner = new MetaReasoner();
 
 // src/belief.ts
 var BeliefSystem = class {
-  constructor() {
-    this.beliefs = /* @__PURE__ */ new Map();
-  }
+  beliefs = /* @__PURE__ */ new Map();
   // 신념 설정
   set(claim, confidence) {
     const clamped = Math.max(0, Math.min(1, confidence));
@@ -9313,10 +5933,8 @@ function similarity(a, b) {
   return intersection / Math.sqrt(tokA.size * tokB.size);
 }
 var AnalogyStore = class {
-  constructor() {
-    this.patterns = [];
-    this.counter = 0;
-  }
+  patterns = [];
+  counter = 0;
   // 패턴 저장
   store(description, solution, tags = []) {
     const p = {
@@ -9474,8 +6092,9 @@ var ReasonComposer = class {
   }
 };
 var PipelineBuilder = class {
+  steps = [];
+  composer;
   constructor(composer) {
-    this.steps = [];
     this.composer = composer;
   }
   step(name, fn, options = {}) {
@@ -9493,6 +6112,14 @@ var globalComposer = new ReasonComposer();
 
 // src/cognitive.ts
 var CognitiveArchitecture = class {
+  meta;
+  beliefs;
+  analogies;
+  hypothesis;
+  critique;
+  composer;
+  debater;
+  checkpoints;
   constructor() {
     this.meta = new MetaReasoner();
     this.beliefs = new BeliefSystem();
@@ -9623,9 +6250,7 @@ var globalConsensus = new ConsensusEngine();
 
 // src/delegate.ts
 var DelegationManager = class {
-  constructor() {
-    this.agents = /* @__PURE__ */ new Map();
-  }
+  agents = /* @__PURE__ */ new Map();
   register(agent) {
     this.agents.set(agent.id, agent);
   }
@@ -9856,9 +6481,7 @@ var globalSwarm = new Swarm();
 
 // src/peer-review.ts
 var PeerReviewSystem = class {
-  constructor() {
-    this.reviewers = /* @__PURE__ */ new Map();
-  }
+  reviewers = /* @__PURE__ */ new Map();
   addReviewer(reviewer) {
     this.reviewers.set(reviewer.id, reviewer);
   }
@@ -9882,9 +6505,7 @@ var globalPeerReview = new PeerReviewSystem();
 
 // src/compete.ts
 var Competition = class {
-  constructor() {
-    this.competitors = /* @__PURE__ */ new Map();
-  }
+  competitors = /* @__PURE__ */ new Map();
   register(competitor) {
     this.competitors.set(competitor.id, competitor);
   }
@@ -9918,9 +6539,7 @@ var globalCompetition = new Competition();
 
 // src/chain-agents.ts
 var AgentChain = class _AgentChain {
-  constructor() {
-    this.agents = [];
-  }
+  agents = [];
   add(agent) {
     this.agents.push(agent);
     return this;
@@ -9975,9 +6594,7 @@ var globalChain = new AgentChain();
 
 // src/orchestrate.ts
 var Orchestrator = class {
-  constructor() {
-    this.agents = /* @__PURE__ */ new Map();
-  }
+  agents = /* @__PURE__ */ new Map();
   /** 에이전트 등록 */
   register(agent) {
     this.agents.set(agent.id, agent);
@@ -10046,6 +6663,15 @@ var globalOrchestrator = new Orchestrator();
 
 // src/multi-agent-hub.ts
 var MultiAgentHub = class {
+  consensus;
+  delegation;
+  voting;
+  negotiator;
+  swarm;
+  orchestrator;
+  peerReview;
+  chain;
+  competition;
   constructor() {
     this.consensus = new ConsensusEngine();
     this.delegation = new DelegationManager();
@@ -10218,10 +6844,11 @@ var globalHub = new MultiAgentHub();
 // src/evolve.ts
 var import_crypto = require("crypto");
 var EvolutionEngine = class {
+  config;
+  population = [];
+  currentGeneration = 0;
+  history = [];
   constructor(config) {
-    this.population = [];
-    this.currentGeneration = 0;
-    this.history = [];
     this.config = {
       populationSize: config.populationSize ?? 20,
       maxGenerations: config.maxGenerations ?? 50,
@@ -10416,6 +7043,7 @@ var DEFAULT_CONFIG = {
 };
 var CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 var Mutator = class {
+  config;
   constructor(config) {
     this.config = { ...DEFAULT_CONFIG, ...config };
   }
@@ -10570,6 +7198,7 @@ var globalMutator = new Mutator();
 
 // src/crossover.ts
 var Crossover = class {
+  config;
   constructor(config) {
     this.config = {
       type: config?.type ?? "single-point",
@@ -10754,6 +7383,7 @@ function levenshtein(a, b) {
   return dp[m][n];
 }
 var FitnessEvaluator = class {
+  config;
   constructor(config = {}) {
     this.config = {
       normalize: config.normalize !== false,
@@ -10908,10 +7538,11 @@ var globalFitness = new FitnessEvaluator();
 
 // src/generation.ts
 var GenerationLoop = class {
+  config;
+  statsHistory = [];
+  stagnationCount = 0;
+  currentStats = null;
   constructor(config) {
-    this.statsHistory = [];
-    this.stagnationCount = 0;
-    this.currentStats = null;
     this.config = {
       maxGenerations: config.maxGenerations,
       targetFitness: config.targetFitness,
@@ -11048,6 +7679,7 @@ function buildResult(kept, removed, scorer, strategy, originalCount) {
   };
 }
 var Pruner = class {
+  config;
   constructor(config) {
     this.config = config ?? {};
   }
@@ -11159,8 +7791,9 @@ function keepBest(items, scorer, k) {
 
 // src/benchmark-self.ts
 var SelfBenchmark = class {
+  suite;
+  pendingFns = [];
   constructor(suiteName = "default") {
-    this.pendingFns = [];
     this.suite = {
       name: suiteName,
       results: [],
@@ -11607,6 +8240,8 @@ function parseVersion(v) {
   return [parts[0] ?? 0, parts[1] ?? 0, parts[2] ?? 0];
 }
 var SelfVersioning = class {
+  history;
+  maxHistory;
   constructor(maxHistory = 100) {
     this.maxHistory = maxHistory;
     this.history = {
@@ -11764,13 +8399,18 @@ var DEFAULT_CYCLE_CONFIG = {
   enableRefactor: false
 };
 var SelfEvolutionHub = class {
+  fitnessEval;
+  pruner;
+  refactorer;
+  benchmark;
+  versioning;
+  // 내부 통계
+  _cycleCount = 0;
+  _totalGenerations = 0;
+  _refactorSuggestions = 0;
+  _versionCount = 0;
+  _fitnessHistory = [];
   constructor() {
-    // 내부 통계
-    this._cycleCount = 0;
-    this._totalGenerations = 0;
-    this._refactorSuggestions = 0;
-    this._versionCount = 0;
-    this._fitnessHistory = [];
     this.fitnessEval = new FitnessEvaluator({ normalize: true, maximize: true });
     this.pruner = new Pruner();
     this.refactorer = new SelfRefactorer();
@@ -12043,6 +8683,8 @@ var globalSelfEvolution = new SelfEvolutionHub();
 
 // src/align.ts
 var AlignmentSystem = class {
+  goals;
+  values;
   constructor() {
     this.goals = /* @__PURE__ */ new Map();
     this.values = /* @__PURE__ */ new Map();
@@ -12451,6 +9093,7 @@ var DEFAULT_PRINCIPLES = [
   autonomyPrinciple
 ];
 var EthicsChecker = class {
+  principles;
   constructor() {
     this.principles = [...DEFAULT_PRINCIPLES];
   }
@@ -12648,6 +9291,9 @@ var globalEthics = new EthicsChecker();
 
 // src/curiosity.ts
 var CuriosityEngine = class {
+  state;
+  ucb1Stats;
+  totalVisits;
   constructor(initialTopics) {
     this.state = {
       explored: /* @__PURE__ */ new Set(),
@@ -12873,6 +9519,8 @@ function experiencesToHeuristic(exps, domain) {
   };
 }
 var WisdomEngine = class {
+  experiences;
+  heuristics;
   constructor() {
     this.experiences = [];
     this.heuristics = [];
@@ -13092,6 +9740,8 @@ var globalWisdom = new WisdomEngine();
 
 // src/causal.ts
 var CausalGraph = class {
+  nodes;
+  edges;
   constructor() {
     this.nodes = /* @__PURE__ */ new Map();
     this.edges = [];
@@ -13507,8 +10157,10 @@ var globalExplainer = new Explainer();
 
 // src/world-model.ts
 var WorldModel = class {
+  state;
+  history;
+  _idCounter = 0;
   constructor() {
-    this._idCounter = 0;
     this.state = {
       entities: /* @__PURE__ */ new Map(),
       relations: [],
@@ -13607,14 +10259,14 @@ var WorldModel = class {
     const visited = /* @__PURE__ */ new Set();
     const queue = [{ id: fromId, path: [fromId] }];
     while (queue.length > 0) {
-      const { id, path: path10 } = queue.shift();
+      const { id, path: path13 } = queue.shift();
       if (visited.has(id)) continue;
       visited.add(id);
       const neighbors = this.state.relations.filter((r) => r.from === id || r.bidirectional && r.to === id).map((r) => r.from === id ? r.to : r.from);
       for (const neighbor of neighbors) {
-        if (neighbor === toId) return [...path10, neighbor];
+        if (neighbor === toId) return [...path13, neighbor];
         if (!visited.has(neighbor)) {
-          queue.push({ id: neighbor, path: [...path10, neighbor] });
+          queue.push({ id: neighbor, path: [...path13, neighbor] });
         }
       }
     }
@@ -13790,9 +10442,7 @@ function generateExplanation(baseScenario, intervention, originalOutcome, counte
   return `${changes}\uC73C\uB85C \uBCC0\uACBD\uD574\uB3C4 \uACB0\uACFC "${String(originalOutcome)}"\uB294 \uB3D9\uC77C\uD569\uB2C8\uB2E4.`;
 }
 var CounterfactualReasoner = class {
-  constructor() {
-    this.scenarios = /* @__PURE__ */ new Map();
-  }
+  scenarios = /* @__PURE__ */ new Map();
   // 시나리오 등록
   registerScenario(scenario) {
     this.scenarios.set(scenario.id, scenario);
@@ -14274,14 +10924,19 @@ function flExecOpNative(op, vals) {
       return !!(v0 || v1);
     case "length":
       return Array.isArray(v0) ? v0.length : typeof v0 === "string" ? v0.length : 0;
-    case "get":
-      if (Array.isArray(v0)) return v0[v1] !== void 0 ? v0[v1] : null;
-      if (v0 instanceof Map) return v0.get(String(v1).replace(/^:/, "")) ?? null;
+    case "get": {
+      let k = v1;
+      if (k !== null && typeof k === "object" && k.kind === "keyword") k = k.name;
+      if (Array.isArray(v0)) return v0[k] !== void 0 ? v0[k] : null;
+      if (v0 instanceof Map) return v0.get(String(k).replace(/^:/, "")) ?? null;
       if (v0 !== null && typeof v0 === "object") {
-        const k = typeof v1 === "string" && v1.startsWith(":") ? v1.slice(1) : String(v1);
-        return v0[k] !== void 0 ? v0[k] : null;
+        const normalized = typeof k === "string" && k.startsWith(":") ? k.slice(1) : String(k);
+        if (v0[normalized] !== void 0) return v0[normalized];
+        if (typeof k === "string" && v0[k] !== void 0) return v0[k];
+        return null;
       }
       return null;
+    }
     case "append":
       return Array.isArray(v0) && Array.isArray(v1) ? [...v0, ...v1] : Array.isArray(v0) ? [...v0, v1] : [v0, v1];
     case "slice":
@@ -14387,7 +11042,6 @@ function flExecOpNative(op, vals) {
       } catch {
         return false;
       }
-    // ── 셀프 호스팅 native builtins (native fl-interp 내부에서 호출 가능) ──
     case "fl-interp":
       return flInterpNative(v0, v1);
     case "fl-parse":
@@ -14594,7 +11248,6 @@ function evalBuiltin(interp, op, args2, expr) {
   const callFnVal = (fn, a) => interp.callFunctionValue(fn, a);
   const toDisplay = (val) => interp.toDisplayString(val);
   switch (op) {
-    // Arithmetic
     case "+":
       return args2.reduce((a, b) => a + b, 0);
     case "-":
@@ -14605,7 +11258,6 @@ function evalBuiltin(interp, op, args2, expr) {
       return args2.length === 1 ? 1 / args2[0] : args2.reduce((a, b) => a / b);
     case "%":
       return args2[0] % args2[1];
-    // Comparison
     case "=":
       return args2[0] === args2[1];
     case "<":
@@ -14618,14 +11270,12 @@ function evalBuiltin(interp, op, args2, expr) {
       return args2[0] >= args2[1];
     case "!=":
       return args2[0] !== args2[1];
-    // Logical (evaluated versions — unevaluated short-circuit is in eval-special-forms.ts)
     case "and":
       return args2.every((a) => a);
     case "or":
       return args2.some((a) => a);
     case "not":
       return !args2[0];
-    // Output
     case "print":
       process.stdout.write(args2.map((a) => toDisplay(a)).join(" "));
       return null;
@@ -14645,7 +11295,6 @@ function evalBuiltin(interp, op, args2, expr) {
       console.log(inspected);
       return args2[0];
     }
-    // String basic
     case "concat":
       if (!Array.isArray(args2[0])) return args2.join("");
       if (!Array.isArray(args2[1])) return args2[0] || [];
@@ -14656,7 +11305,6 @@ function evalBuiltin(interp, op, args2, expr) {
       return args2[0]?.toString().toLowerCase();
     case "length":
       return args2[0]?.length || 0;
-    // Array/Collection
     case "list":
       return args2;
     case "first":
@@ -14681,7 +11329,6 @@ function evalBuiltin(interp, op, args2, expr) {
       }
       return mapArr;
     }
-    // Phase 7: Async functions
     case "set-timeout": {
       if (expr.args.length < 2) throw new Error(`set-timeout requires callback and delay`);
       const callback = ev(expr.args[0]);
@@ -14761,7 +11408,6 @@ function evalBuiltin(interp, op, args2, expr) {
       }
       return accumulator;
     }
-    // HTTP responses
     case "json-response":
       if (typeof args2[0] === "object" && args2[0] !== null && !Array.isArray(args2[0])) return args2[0];
       if (Array.isArray(args2[0])) {
@@ -14777,12 +11423,10 @@ function evalBuiltin(interp, op, args2, expr) {
       return args2[0];
     case "html-response":
       return { html: args2[0] };
-    // Time
     case "now":
       return (/* @__PURE__ */ new Date()).toISOString();
     case "server-uptime":
       return Date.now() - interp.context.startTime;
-    // String/Character Operations
     case "char-at":
       return typeof args2[0] === "string" && typeof args2[1] === "number" ? args2[0][Math.floor(args2[1])] || "" : "";
     case "char-code":
@@ -14868,7 +11512,6 @@ function evalBuiltin(interp, op, args2, expr) {
       return typeof args2[0] === "string" && typeof args2[1] === "string" && typeof args2[2] === "string" ? args2[0].split(args2[1]).join(args2[2]) : "";
     case "repeat":
       return typeof args2[0] === "string" && typeof args2[1] === "number" ? args2[0].repeat(args2[1]) : "";
-    // Array Operations
     case "filter": {
       if (!Array.isArray(args2[0])) return [];
       const filterFn = args2[1];
@@ -14890,12 +11533,20 @@ function evalBuiltin(interp, op, args2, expr) {
       return -1;
     case "last":
       return Array.isArray(args2[0]) && args2[0].length > 0 ? args2[0][args2[0].length - 1] : null;
-    case "get":
-      if (Array.isArray(args2[0])) return typeof args2[1] === "number" ? args2[0][args2[1]] ?? null : null;
-      if (typeof args2[0] === "string") return typeof args2[1] === "number" ? args2[0][args2[1]] ?? null : null;
-      if (args2[0] instanceof Map) return args2[0].get(String(args2[1]).replace(/^:/, "")) ?? null;
-      if (args2[0] !== null && typeof args2[0] === "object") return args2[0][String(args2[1]).replace(/^:/, "")] ?? args2[0][args2[1]] ?? null;
+    case "get": {
+      let k = args2[1];
+      if (k !== null && typeof k === "object" && k.kind === "keyword") k = k.name;
+      if (Array.isArray(args2[0])) return typeof k === "number" ? args2[0][k] ?? null : null;
+      if (typeof args2[0] === "string") return typeof k === "number" ? args2[0][k] ?? null : null;
+      if (args2[0] instanceof Map) return args2[0].get(String(k).replace(/^:/, "")) ?? null;
+      if (args2[0] !== null && typeof args2[0] === "object") {
+        const normalized = typeof k === "string" && k.startsWith(":") ? k.slice(1) : String(k);
+        if (args2[0][normalized] !== void 0) return args2[0][normalized];
+        if (typeof k === "string" && args2[0][k] !== void 0) return args2[0][k];
+        return null;
+      }
       return null;
+    }
     case "block-items":
       if (args2[0] && typeof args2[0] === "object" && args2[0].kind === "block" && args2[0].type === "Array") {
         return args2[0].fields instanceof Map ? args2[0].fields.get("items") ?? [] : [];
@@ -15020,9 +11671,6 @@ function evalBuiltin(interp, op, args2, expr) {
           return null;
       }
     }
-    // ── 네이티브 FL 인터프리터 ─────────────────────────────────────
-    // fl-interp: FL AST 노드를 native TS로 직접 평가 (스택오버플로우 방지)
-    // fl-fix-env: 로드된 FL env의 모든 closure-env를 final env로 업데이트 (재귀 지원)
     case "fl-interp":
       return flInterpNative(args2[0], args2[1]);
     case "fl-parse": {
@@ -15077,14 +11725,12 @@ function evalBuiltin(interp, op, args2, expr) {
     case "unshift":
       if (!Array.isArray(args2[0])) return [args2[1]];
       return [args2[1], ...args2[0]];
-    // Type/Utility
     case "typeof":
       return typeof args2[0];
     case "num":
       return Number(args2[0]);
     case "bool":
       return Boolean(args2[0]);
-    // Math Functions
     case "abs":
       return Math.abs(args2[0]);
     case "min":
@@ -15115,7 +11761,6 @@ function evalBuiltin(interp, op, args2, expr) {
       return Math.random();
     case "clamp":
       return Math.max(args2[1], Math.min(args2[2], args2[0]));
-    // Monad Operations — Phase 96: Result 타입으로 업그레이드 (_tag 기반)
     case "ok":
       return ok(args2[0]);
     case "err": {
@@ -15187,14 +11832,11 @@ function evalBuiltin(interp, op, args2, expr) {
       }
       throw new Error(`bind: unsupported monad type`);
     }
-    // ── Phase 69: Lazy Sequences ──────────────────────────────────────────
-    // (lazy-seq head-thunk tail-thunk) — 직접 생성 (드물게 사용)
     case "lazy-seq": {
       const hVal = args2[0];
       const tVal = args2.length > 1 ? args2[1] : null;
       return lazySeq(() => hVal, () => isLazySeq(tVal) ? tVal : null);
     }
-    // (iterate f init) — 무한 시퀀스: init, f(init), f(f(init)), ...
     case "iterate": {
       const fn = args2[0];
       const initVal = args2[1];
@@ -15202,7 +11844,6 @@ function evalBuiltin(interp, op, args2, expr) {
       const makeIter = (cur) => lazySeq(() => cur, () => makeIter(applyFn(cur)));
       return makeIter(initVal);
     }
-    // (range n) → lazy [0..n-1], (range start end) → lazy [start..end-1]
     case "range": {
       if (args2.length === 0) {
         return rangeSeq(0);
@@ -15212,20 +11853,17 @@ function evalBuiltin(interp, op, args2, expr) {
         return rangeSeq(args2[0], args2[1]);
       }
     }
-    // (take n seq) — lazy or array에서 n개 꺼냄
     case "take": {
       const n = args2[0];
       const seq = args2[1];
       return take(n, isLazySeq(seq) ? seq : Array.isArray(seq) ? seq : null);
     }
-    // (drop n seq) — lazy seq에서 n개 버리고 나머지 반환
     case "drop": {
       const n = args2[0];
       const seq = args2[1];
       if (Array.isArray(seq)) return seq.slice(n);
       return drop(n, isLazySeq(seq) ? seq : null);
     }
-    // (filter-lazy pred seq) — 레이지 필터
     case "filter-lazy": {
       const pred = args2[0];
       const seq = args2[1];
@@ -15241,7 +11879,6 @@ function evalBuiltin(interp, op, args2, expr) {
       };
       return doFilter(isLazySeq(seq) ? seq : null);
     }
-    // (map-lazy f seq) — 레이지 맵 (단항)
     case "map-lazy": {
       const f2 = args2[0];
       const seq2 = args2[1];
@@ -15252,7 +11889,6 @@ function evalBuiltin(interp, op, args2, expr) {
       };
       return doMap(isLazySeq(seq2) ? seq2 : null);
     }
-    // (take-while pred seq) — pred가 true인 동안만 꺼냄 (배열 반환)
     case "take-while": {
       const pred = args2[0];
       const seq = args2[1];
@@ -15277,24 +11913,19 @@ function evalBuiltin(interp, op, args2, expr) {
       };
       return doTakeWhile(isLazySeq(seq) ? seq : null);
     }
-    // (lazy-head seq) / (lazy-tail seq) — 직접 접근
     case "lazy-head": {
       return isLazySeq(args2[0]) ? lazyHead(args2[0]) : null;
     }
     case "lazy-tail": {
       return isLazySeq(args2[0]) ? lazyTail(args2[0]) : null;
     }
-    // (lazy? v) — 레이지 시퀀스 여부 확인
     case "lazy?": {
       return isLazySeq(args2[0]);
     }
-    // ── Phase 95: Context Window 관리 함수 ─────────────────────────────
-    // (ctx-new max-tokens?) → ContextManager
     case "ctx-new": {
       const maxTokens = typeof args2[0] === "number" ? args2[0] : 4096;
       return new ContextManager(maxTokens);
     }
-    // (ctx-add ctx content :priority p :tags [...] :tokens n) → id
     case "ctx-add": {
       const ctx = args2[0];
       const content = args2[1];
@@ -15311,97 +11942,77 @@ function evalBuiltin(interp, op, args2, expr) {
       }
       return ctx.add(content, opts);
     }
-    // (ctx-get ctx id) → ContextEntry | undefined
     case "ctx-get": {
       const ctx = args2[0];
       return ctx.get(String(args2[1])) ?? null;
     }
-    // (ctx-remove ctx id) → void
     case "ctx-remove": {
       const ctx = args2[0];
       ctx.remove(String(args2[1]));
       return null;
     }
-    // (ctx-trim ctx) → removed entries
     case "ctx-trim": {
       const ctx = args2[0];
       return ctx.trim();
     }
-    // (ctx-stats ctx) → {used, max, percent, count}
     case "ctx-stats": {
       const ctx = args2[0];
       return ctx.stats();
     }
-    // (ctx-has-room? ctx tokens) → bool
     case "ctx-has-room?": {
       const ctx = args2[0];
       return ctx.hasRoom(Number(args2[1]));
     }
-    // (ctx-all ctx) / (ctx-all ctx tag) → entries
     case "ctx-all": {
       const ctx = args2[0];
       const tag = args2.length > 1 ? String(args2[1]) : void 0;
       return ctx.getAll(tag);
     }
-    // ── Phase 96: Result 타입 추가 함수 ─────────────────────────────────────
-    // (ok? result) → bool
     case "ok?":
       return isOk(args2[0]);
-    // (err? result) → bool
     case "err?":
       return isErr(args2[0]);
-    // (unwrap result) → value or throw
     case "unwrap":
       return unwrap(args2[0]);
-    // (unwrap-or result default) → value
     case "unwrap-or":
       return unwrapOr(args2[0], args2[1]);
-    // (map-ok result fn) → Result
     case "map-ok": {
       const r = args2[0];
       const fn = args2[1];
       return mapOk(r, (v) => callFn(fn, [v]));
     }
-    // (map-err result fn) → Result
     case "map-err": {
       const r = args2[0];
       const fn = args2[1];
       return mapErr(r, (e) => callFn(fn, [e]));
     }
-    // (flat-map result fn) → Result
     case "flat-map": {
       const r = args2[0];
       const fn = args2[1];
       return flatMap(r, (v) => callFn(fn, [v]));
     }
-    // (recover result fn) → value (Ok값 또는 fn(err) 반환)
     case "recover": {
       const r = args2[0];
       const fn = args2[1];
       return recover(r, (e) => callFn(fn, [e]));
     }
-    // (result-explain err) → 한국어 설명 문자열
     case "result-explain": {
       const e = args2[0];
       if (!isErr(e)) return "(Ok \uAC12 \u2014 \uC5D0\uB7EC \uC5C6\uC74C)";
       return defaultErrorSystem.explain(e);
     }
-    // (result-classify err-obj) → Err 구조체
     case "result-classify": {
       const raw = args2[0];
       if (raw instanceof Error) return defaultErrorSystem.classify(raw);
       if (typeof raw === "string") return defaultErrorSystem.classify(new Error(raw));
       return raw;
     }
-    // Phase 101: Memory System
-    // (mem-remember "key" value) — 장기 저장
     case "mem-remember": {
       const key = String(args2[0]);
       const value = args2[1];
       globalMemory.remember(key, value, { scope: "long-term", ttl: "forever" });
       return null;
     }
-    // (mem-remember-short "key" value ttl-ms) — 단기 저장
     case "mem-remember-short": {
       const key = String(args2[0]);
       const value = args2[1];
@@ -15409,18 +12020,15 @@ function evalBuiltin(interp, op, args2, expr) {
       globalMemory.remember(key, value, { scope: "short-term", ttl });
       return null;
     }
-    // (mem-recall "key") / (mem-recall "key" fallback) — 조회
     case "mem-recall": {
       const key = String(args2[0]);
       const fallback = args2.length > 1 ? args2[1] : null;
       return globalMemory.recall(key, fallback);
     }
-    // (mem-forget "key") — 삭제
     case "mem-forget": {
       const key = String(args2[0]);
       return globalMemory.forget(key);
     }
-    // (mem-episode "id" "what") / (mem-episode "id" "what" context outcome)
     case "mem-episode": {
       const id = String(args2[0]);
       const what = String(args2[1]);
@@ -15428,44 +12036,35 @@ function evalBuiltin(interp, op, args2, expr) {
       const outcome = args2[3];
       return globalMemory.recordEpisode(id, what, context, outcome);
     }
-    // (mem-search-episodes "query") — 에피소드 검색
     case "mem-search-episodes": {
       const query = String(args2[0]);
       return globalMemory.searchEpisodes(query);
     }
-    // (mem-working-set value) — 작업 메모리 저장
     case "mem-working-set": {
       globalMemory.setWorking(args2[0]);
       return null;
     }
-    // (mem-working-get) — 작업 메모리 조회
     case "mem-working-get": {
       return globalMemory.getWorking();
     }
-    // (mem-working-clear) — 작업 메모리 초기화
     case "mem-working-clear": {
       globalMemory.clearWorking();
       return null;
     }
-    // (mem-keys) / (mem-keys "scope") — 모든 키 목록
     case "mem-keys": {
       const scope = args2.length > 0 ? String(args2[0]) : void 0;
       return globalMemory.keys(scope);
     }
-    // (mem-stats) — 통계
     case "mem-stats": {
       return globalMemory.stats();
     }
-    // (mem-purge) — 만료 정리
     case "mem-purge": {
       return globalMemory.purgeExpired();
     }
-    // (mem-search-tag "tag") — 태그 검색
     case "mem-search-tag": {
       const tag = String(args2[0]);
       return globalMemory.searchByTag(tag);
     }
-    // Phase 97: (use-tool "toolname" {key val ...}) — 도구 사용
     case "use-tool": {
       const toolName = String(args2[0]);
       const toolArgs = args2[1] && typeof args2[1] === "object" && !Array.isArray(args2[1]) ? args2[1] : {};
@@ -15473,12 +12072,9 @@ function evalBuiltin(interp, op, args2, expr) {
       if (!result.success) throw new Error(result.error || `Tool failed: ${toolName}`);
       return result.output;
     }
-    // Phase 97: (list-tools) — 등록된 도구 목록
     case "list-tools": {
       return globalToolRegistry.listAll().map((t) => t.name);
     }
-    // Phase 102: RAG 내장 함수
-    // (rag-add "id" "content") — 문서 추가
     case "rag-add": {
       const id = String(args2[0]);
       const content = String(args2[1]);
@@ -15486,31 +12082,25 @@ function evalBuiltin(interp, op, args2, expr) {
       globalRAG.add({ id, content, metadata });
       return true;
     }
-    // (rag-retrieve "query" topK) — 검색 → 리스트
     case "rag-retrieve": {
       const query = String(args2[0]);
       const topK = typeof args2[1] === "number" ? args2[1] : 3;
       const results = globalRAG.retrieve(query, topK);
       return results.map((d) => ({ id: d.id, content: d.content, score: d.score ?? 0 }));
     }
-    // (rag-query "query") — 검색 + 기본 augment → 문자열
     case "rag-query": {
       const query = String(args2[0]);
       const topK = typeof args2[1] === "number" ? args2[1] : 3;
       const result = globalRAG.query(query, { topK });
       return result.augmented;
     }
-    // (rag-size) — 문서 수
     case "rag-size": {
       return globalRAG.size();
     }
-    // (rag-remove "id") — 문서 삭제
     case "rag-remove": {
       const id = String(args2[0]);
       return globalRAG.remove(id);
     }
-    // Phase 103: 멀티 에이전트 통신
-    // (agent-spawn "id" handler-fn) → AgentHandle
     case "agent-spawn": {
       const agentId = String(args2[0]);
       const handlerFn = args2[1];
@@ -15519,44 +12109,35 @@ function evalBuiltin(interp, op, args2, expr) {
       };
       return globalBus.spawn(agentId, handler);
     }
-    // (agent-send "from" "to" content) → AgentMessage
     case "agent-send": {
       const from = String(args2[0]);
       const to = String(args2[1]);
       const content = args2[2];
       return globalBus.send(from, to, content);
     }
-    // (agent-broadcast "from" content) → AgentMessage[]
     case "agent-broadcast": {
       const from = String(args2[0]);
       const content = args2[1];
       return globalBus.broadcast(from, content);
     }
-    // (agent-recv "id") → AgentMessage | null
     case "agent-recv": {
       const agentId = String(args2[0]);
       return globalBus.recv(agentId);
     }
-    // (agent-process "id") → any[]
     case "agent-process": {
       const agentId = String(args2[0]);
       return globalBus.process(agentId);
     }
-    // (agent-list) → string[]
     case "agent-list": {
       return globalBus.list();
     }
-    // (agent-history) → AgentMessage[]
     case "agent-history": {
       return globalBus.history();
     }
-    // (agent-inbox-size "id") → number
     case "agent-inbox-size": {
       const agentId = String(args2[0]);
       return globalBus.inboxSize(agentId);
     }
-    // Phase 104: TRY-REASON
-    // (try-reason [[strategy fn] ...]) → 첫 성공 값
     case "try-reason": {
       const attemptsList = args2[0];
       if (!Array.isArray(attemptsList)) {
@@ -15575,34 +12156,27 @@ function evalBuiltin(interp, op, args2, expr) {
       });
       return tryReasonBuiltin(attempts);
     }
-    // Phase 106: Quality Loop 내장 함수
-    // (quality-check output threshold?) → score (0.0~1.0)
     case "quality-check": {
       const output = args2[0];
       const threshold = args2.length > 1 ? Number(args2[1]) : 0.7;
       const result = evaluateQuality(output, defaultCriteria, threshold);
       return result.score;
     }
-    // (quality-passed? output threshold?) → boolean
     case "quality-passed?": {
       const output = args2[0];
       const threshold = args2.length > 1 ? Number(args2[1]) : 0.7;
       const result = evaluateQuality(output, defaultCriteria, threshold);
       return result.passed;
     }
-    // (quality-feedback output) → string[]
     case "quality-feedback": {
       const output = args2[0];
       const result = evaluateQuality(output, defaultCriteria, 0.7);
       return result.feedback;
     }
-    // Phase 105: Streaming Output
-    // (stream-create) → stream-id 문자열
     case "stream-create": {
       const { id } = createStream();
       return id;
     }
-    // (stream-write "id" "chunk") — 청크 쓰기
     case "stream-write": {
       const streamId = String(args2[0]);
       const content = String(args2[1] ?? "");
@@ -15611,7 +12185,6 @@ function evalBuiltin(interp, op, args2, expr) {
       s105a.write(content);
       return null;
     }
-    // (stream-end "id") — 스트림 종료
     case "stream-end": {
       const streamId = String(args2[0]);
       const s105b = getStream(streamId);
@@ -15619,35 +12192,30 @@ function evalBuiltin(interp, op, args2, expr) {
       s105b.end();
       return null;
     }
-    // (stream-collect "id") → 수집된 문자열 (Promise or string)
     case "stream-collect": {
       const streamId = String(args2[0]);
       const s105c = getStream(streamId);
       if (!s105c) throw new Error(`stream-collect: stream not found: ${streamId}`);
       return s105c.collect();
     }
-    // (stream-done? "id") → boolean
     case "stream-done?": {
       const streamId = String(args2[0]);
       const s105d = getStream(streamId);
       if (!s105d) return true;
       return s105d.isDone();
     }
-    // (stream-chunks "id") → StreamChunk[]
     case "stream-chunks": {
       const streamId = String(args2[0]);
       const s105e = getStream(streamId);
       if (!s105e) throw new Error(`stream-chunks: stream not found: ${streamId}`);
       return s105e.getChunks();
     }
-    // (stream-chunk-count "id") → number
     case "stream-chunk-count": {
       const streamId = String(args2[0]);
       const s105f = getStream(streamId);
       if (!s105f) throw new Error(`stream-chunk-count: stream not found: ${streamId}`);
       return s105f.chunkCount();
     }
-    // (stream-text "id" "text") — 텍스트를 단어 단위로 자동 스트리밍
     case "stream-text": {
       const streamId = String(args2[0]);
       const text = String(args2[1] ?? "");
@@ -15655,12 +12223,10 @@ function evalBuiltin(interp, op, args2, expr) {
       if (!s105g) throw new Error(`stream-text: stream not found: ${streamId}`);
       return streamText(s105g, text, 0);
     }
-    // (stream-delete "id") → boolean
     case "stream-delete": {
       const streamId = String(args2[0]);
       return deleteStream(streamId);
     }
-    // (try-with-fallback fn fallback) → fn() 실패 시 fallback
     case "try-with-fallback": {
       const fn = args2[0];
       const fallback = args2[1];
@@ -15671,35 +12237,26 @@ function evalBuiltin(interp, op, args2, expr) {
       };
       return tryWithFallback(wrappedFn, fallback);
     }
-    // Phase 107: FL 자기 교육 시스템 내장 함수
-    // (fl-learn "concept") → 레슨 마크다운 문자열
     case "fl-learn": {
       const concept = String(args2[0] ?? "");
       return globalTutor.lessonMarkdown(concept);
     }
-    // (fl-examples "tag") → 태그별 예제 리스트 (JSON 문자열)
     case "fl-examples": {
       const tag = String(args2[0] ?? "");
       const examples = globalTutor.findByTag(tag);
       return examples.map((e) => `${e.concept}: ${e.description}`).join("\n");
     }
-    // (fl-example-count) → 총 예제 수
     case "fl-example-count": {
       return globalTutor.size();
     }
-    // (fl-concepts) → 개념 목록 (공백 구분 문자열)
     case "fl-concepts": {
       return globalTutor.concepts().join(" ");
     }
-    // Phase 108: AI 추론 시각화 디버거 내장 함수
-    // (trace-create "label") → trace-id 문자열
     case "trace-create": {
       const label = String(args2[0] ?? "trace");
       const { id } = createTrace(label);
       return id;
     }
-    // (trace-add id "type" "label") → null
-    // (trace-add id "type" "label" value) → null
     case "trace-add": {
       const traceId = String(args2[0] ?? "");
       const nodeType = String(args2[1] ?? "thought");
@@ -15710,7 +12267,6 @@ function evalBuiltin(interp, op, args2, expr) {
       trace.add(nodeType, nodeLabel, nodeValue);
       return null;
     }
-    // (trace-enter id "type" "label") → null
     case "trace-enter": {
       const traceId = String(args2[0] ?? "");
       const nodeType = String(args2[1] ?? "thought");
@@ -15721,8 +12277,6 @@ function evalBuiltin(interp, op, args2, expr) {
       trace.enter(nodeType, nodeLabel, nodeValue);
       return null;
     }
-    // (trace-exit id) → null
-    // (trace-exit id result) → null
     case "trace-exit": {
       const traceId = String(args2[0] ?? "");
       const result = args2.length >= 2 ? args2[1] : void 0;
@@ -15731,29 +12285,24 @@ function evalBuiltin(interp, op, args2, expr) {
       trace.exit(result);
       return null;
     }
-    // (trace-markdown id) → 마크다운 문자열
     case "trace-markdown": {
       const traceId = String(args2[0] ?? "");
       const trace = getTrace(traceId);
       if (!trace) return "";
       return trace.toMarkdown();
     }
-    // (trace-tree id) → 텍스트 트리 문자열
     case "trace-tree": {
       const traceId = String(args2[0] ?? "");
       const trace = getTrace(traceId);
       if (!trace) return "";
       return trace.toTree();
     }
-    // (trace-node-count id) → 노드 수 (숫자)
     case "trace-node-count": {
       const traceId = String(args2[0] ?? "");
       const trace = getTrace(traceId);
       if (!trace) return 0;
       return trace.nodeCount();
     }
-    // Phase 109: FL → 최적 프롬프트 컴파일러 내장 함수
-    // (prompt-compile "blockType" "instruction") → 프롬프트 문자열
     case "prompt-compile": {
       const blockType = String(args2[0] ?? "COT");
       const instruction = String(args2[1] ?? "");
@@ -15762,82 +12311,65 @@ function evalBuiltin(interp, op, args2, expr) {
       const result = globalCompiler.compile(sections, instruction);
       return result.prompt;
     }
-    // (prompt-tokens "text") → 추정 토큰 수 (숫자)
     case "prompt-tokens": {
       const text = String(args2[0] ?? "");
       return Math.ceil(text.length / 4);
     }
-    // (prompt-target "claude"|"gpt"|"generic") → 타겟 설정 후 현재 타겟 반환
     case "prompt-target": {
       const target = String(args2[0] ?? "claude");
       globalCompiler.setTarget(target);
       return target;
     }
-    // (prompt-from-code "fl-code" "instruction") → FL 코드에서 자동 컴파일된 프롬프트
     case "prompt-from-code": {
       const flCode = String(args2[0] ?? "");
       const instruction = String(args2[1] ?? "");
       const result = globalCompiler.compileFromCode(flCode, instruction);
       return result.prompt;
     }
-    // Phase 110: External AI SDK 내장 함수
-    // (sdk-version) → "9.0.0"
     case "sdk-version": {
       return sdk.version;
     }
-    // (sdk-features) → 피처 리스트 (배열)
     case "sdk-features": {
       return [...sdk.features];
     }
-    // (sdk-supports "feature") → boolean
     case "sdk-supports": {
       const feature = String(args2[0] ?? "");
       return sdk.supports(feature);
     }
-    // (sdk-snippet "concept") → 코드 문자열
     case "sdk-snippet": {
       const concept = String(args2[0] ?? "");
       return sdk.snippet(concept);
     }
-    // (sdk-validate "code") → boolean
     case "sdk-validate": {
       const code = String(args2[0] ?? "");
       const result = sdk.validate(code);
       return result.valid;
     }
-    // ── Phase 112: maybe-chain 확률 자동 전파 ────────────────────────────
-    // (maybe-map $m fn) → maybe(same-confidence, fn(value))
     case "maybe-map": {
       const [m, fn] = args2;
       return maybeMap(m, (v) => callFnVal(fn, [v]));
     }
-    // (maybe-bind $m fn) → fn(value) 결과 maybe와 확률 곱
     case "maybe-bind": {
       const [m, fn] = args2;
       return maybeBind(m, (v) => callFnVal(fn, [v]));
     }
-    // (maybe-chain maybe-list fn) → 확률 곱 + 값 합성
     case "maybe-chain": {
       const [maybes, fn] = args2;
       const list = Array.isArray(maybes) ? maybes : [maybes];
       return maybeChain(list, (...vals) => callFnVal(fn, vals));
     }
-    // (maybe-filter $m pred) → 조건 불만족 시 none
     case "maybe-filter": {
       const [m, pred] = args2;
       return maybeFilter(m, (v) => callFnVal(pred, [v]));
     }
-    // (maybe-combine $a $b fn) → 두 maybe 결합 (확률 곱)
     case "maybe-combine": {
       const [a, b, fn] = args2;
       return maybeCombine(a, b, (x, y) => callFnVal(fn, [x, y]));
     }
-    // (maybe-select maybe-list) → 최고 신뢰도 선택
     case "maybe-select": {
       const list = Array.isArray(args2[0]) ? args2[0] : args2;
       return maybeSelect(list);
     }
-    // Function call (default)
     default: {
       if (interp.context.functions.has(op)) {
         return callUser(op, args2);
@@ -19367,7 +15899,7 @@ function evalAiBlock(interp, op, expr) {
 init_ast();
 
 // src/tco.ts
-var TAIL_CALL = /* @__PURE__ */ Symbol("TAIL_CALL");
+var TAIL_CALL = Symbol("TAIL_CALL");
 function tailCall(fn, args2) {
   return { [TAIL_CALL]: true, fn, args: args2 };
 }
@@ -19391,7 +15923,13 @@ function evalSpecialForm(interp, op, expr) {
       const items = paramsNode.fields.get("items");
       if (Array.isArray(items)) {
         for (const item of items) {
-          if (item.kind === "variable") params.push(item.name);
+          if (item.kind === "variable") {
+            const n = item.name;
+            params.push(n.startsWith("$") ? n.slice(1) : n);
+          } else if (item.kind === "literal" && item.type === "symbol") {
+            const v = item.value;
+            params.push(v.startsWith("$") ? v.slice(1) : v);
+          }
         }
       }
     }
@@ -19403,6 +15941,22 @@ function evalSpecialForm(interp, op, expr) {
       capturedEnv: ctx.variables.snapshot(),
       name: void 0
     };
+  }
+  if (op === "defn") {
+    if (expr.args.length < 3) throw new Error(`defn requires name, params, and body`);
+    const nameNode = expr.args[0];
+    let name;
+    if (nameNode.kind === "variable") name = nameNode.name;
+    else if (nameNode.kind === "literal" && nameNode.type === "symbol") name = nameNode.value;
+    else throw new Error(`defn: first argument must be a symbol (function name)`);
+    const paramsNode = expr.args[1];
+    const bodyArgs = expr.args.slice(2);
+    const body = bodyArgs.length === 1 ? bodyArgs[0] : { kind: "sexpr", op: "do", args: bodyArgs };
+    const fnExpr = { kind: "sexpr", op: "fn", args: [paramsNode, body] };
+    const fnValue = interp.evalSExpr(fnExpr);
+    ctx.variables.set("$" + name, fnValue);
+    ctx.variables.set(name, fnValue);
+    return fnValue;
   }
   if (op === "async") {
     if (expr.args.length < 3) throw new Error(`async requires name, params, and body`);
@@ -20050,21 +16604,40 @@ function evalLet(interp, args2) {
   const bindings = args2[0];
   const ctx = interp.context;
   const ev = (node) => interp.eval(node);
+  const toVarName = (node) => {
+    if (node?.kind === "variable") {
+      const n = node.name;
+      return n.startsWith("$") ? n : "$" + n;
+    }
+    if (node?.kind === "literal" && node.type === "symbol") {
+      const v = node.value;
+      return v.startsWith("$") ? v : "$" + v;
+    }
+    throw new Error(`Invalid binding variable: expected symbol or variable, got ${node?.kind}`);
+  };
   ctx.variables.push();
   if (bindings.kind === "block" && bindings.type === "Array") {
     const items = bindings.fields.get("items");
-    if (Array.isArray(items)) {
-      for (const item of items) {
-        if (item.kind === "block" && item.type === "Array") {
-          const bindingItems = item.fields.get("items");
-          if (Array.isArray(bindingItems) && bindingItems.length >= 2) {
-            let varName;
-            const varNode = bindingItems[0];
-            if (varNode.kind === "variable") varName = "$" + varNode.name;
-            else if (varNode.kind === "literal" && varNode.type === "symbol") varName = "$" + varNode.value;
-            else throw new Error(`Invalid binding variable: expected symbol or variable`);
-            ctx.variables.set(varName, ev(bindingItems[1]));
+    if (Array.isArray(items) && items.length > 0) {
+      const isNested = items[0]?.kind === "block" && items[0]?.type === "Array";
+      if (isNested) {
+        for (const item of items) {
+          if (item.kind === "block" && item.type === "Array") {
+            const bindingItems = item.fields.get("items");
+            if (Array.isArray(bindingItems) && bindingItems.length >= 2) {
+              const varName = toVarName(bindingItems[0]);
+              ctx.variables.set(varName, ev(bindingItems[1]));
+            }
           }
+        }
+      } else {
+        if (items.length % 2 !== 0) {
+          ctx.variables.pop();
+          throw new Error(`let: expected even number of binding items, got ${items.length}`);
+        }
+        for (let i = 0; i < items.length; i += 2) {
+          const varName = toVarName(items[i]);
+          ctx.variables.set(varName, ev(items[i + 1]));
         }
       }
     }
@@ -21019,8 +17592,8 @@ function createDataModule() {
   return {
     // ── JSON ──────────────────────────────────────────────────
     // json_get obj path -> any  (dot-path access: "user.name" or "items.0")
-    "json_get": (obj, path10) => {
-      const parts = path10.split(".");
+    "json_get": (obj, path13) => {
+      const parts = path13.split(".");
       let cur = typeof obj === "string" ? JSON.parse(obj) : obj;
       for (const p of parts) {
         if (cur === null || cur === void 0) return null;
@@ -21029,10 +17602,10 @@ function createDataModule() {
       return cur ?? null;
     },
     // json_set obj path value -> object (immutable update, returns new obj)
-    "json_set": (obj, path10, value) => {
+    "json_set": (obj, path13, value) => {
       const parsed = typeof obj === "string" ? JSON.parse(obj) : obj;
       const clone = JSON.parse(JSON.stringify(parsed));
-      const parts = path10.split(".");
+      const parts = path13.split(".");
       let cur = clone;
       for (let i = 0; i < parts.length - 1; i++) {
         const p = parts[i];
@@ -22138,8 +18711,8 @@ function createResourceModule() {
       });
     },
     // res_disk_usage path -> {total_gb, used_gb, avail_gb, use_pct}
-    "res_disk_usage": (path10) => {
-      const line = run(`df -BG --output=size,used,avail,pcent "${path10}" 2>/dev/null | tail -1`);
+    "res_disk_usage": (path13) => {
+      const line = run(`df -BG --output=size,used,avail,pcent "${path13}" 2>/dev/null | tail -1`);
       if (!line) return { total_gb: 0, used_gb: 0, avail_gb: 0, use_pct: 0 };
       const [total, used, avail, pct] = line.trim().split(/\s+/);
       return {
@@ -22466,18 +19039,7 @@ function createResourceModule() {
 var http = __toESM(require("http"));
 var url = __toESM(require("url"));
 var crypto = __toESM(require("crypto"));
-
-// node_modules/ws/wrapper.mjs
-var import_stream = __toESM(require_stream(), 1);
-var import_extension = __toESM(require_extension(), 1);
-var import_permessage_deflate = __toESM(require_permessage_deflate(), 1);
-var import_receiver = __toESM(require_receiver(), 1);
-var import_sender = __toESM(require_sender(), 1);
-var import_subprotocol = __toESM(require_subprotocol(), 1);
-var import_websocket = __toESM(require_websocket(), 1);
-var import_websocket_server = __toESM(require_websocket_server(), 1);
-
-// src/stdlib-http-server.ts
+var __activeServer = { server: null };
 function createHttpServerModule(callFn, callFunctionValue2) {
   const routes = [];
   let server = null;
@@ -22494,13 +19056,13 @@ function createHttpServerModule(callFn, callFunctionValue2) {
     const counter = ++requestCounter;
     return `req_${timestamp}_${counter}`;
   }
-  function logAccess(method, path10, status, duration, requestId) {
+  function logAccess(method, path13, status, duration, requestId) {
     const icon = status >= 400 ? "\u274C" : "\u2705";
-    console.log(`${icon} [${requestId}] ${method} ${path10} ${status} ${duration}ms`);
+    console.log(`${icon} [${requestId}] ${method} ${path13} ${status} ${duration}ms`);
   }
-  function pathToRegex(path10) {
+  function pathToRegex(path13) {
     const params = [];
-    const pattern = path10.replace(/\//g, "\\/").replace(/\*/g, ".*").replace(/:(\w+)/g, (_, param) => {
+    const pattern = path13.replace(/\//g, "\\/").replace(/\*/g, ".*").replace(/:(\w+)/g, (_, param) => {
       params.push(param);
       return "([^\\/]+)";
     });
@@ -22520,9 +19082,13 @@ function createHttpServerModule(callFn, callFunctionValue2) {
         body += chunk.toString();
       });
       req.on("end", () => {
-        const ct = (req.headers["content-type"] || "").toLowerCase();
+        const ct = (req.headers["content-type"] || "").toString().toLowerCase();
         if (ct.includes("application/json") && body.trim()) {
-          try { resolve7(JSON.parse(body)); return; } catch {}
+          try {
+            resolve7(JSON.parse(body));
+            return;
+          } catch {
+          }
         }
         resolve7(body);
       });
@@ -22559,11 +19125,11 @@ function createHttpServerModule(callFn, callFunctionValue2) {
       res.end(String(body ?? ""));
     }
   }
-  function createFlRequest(method, path10, query, headers, body, params, requestId) {
+  function createFlRequest(method, path13, query, headers, body, params, requestId) {
     return {
       __fl_request: true,
       method,
-      path: path10,
+      path: path13,
       query,
       headers,
       body: body || void 0,
@@ -22574,43 +19140,50 @@ function createHttpServerModule(callFn, callFunctionValue2) {
   }
   return {
     // server_get path handlerName -> null
-    "server_get": (path10, handlerName) => {
-      const [pattern, params] = pathToRegex(path10);
-      routes.push({ method: "GET", path: path10, pattern, params, handler: handlerName });
+    "server_get": (path13, handlerName) => {
+      const [pattern, params] = pathToRegex(path13);
+      routes.push({ method: "GET", path: path13, pattern, params, handler: handlerName });
       return null;
     },
     // server_post path handlerName -> null
-    "server_post": (path10, handlerName) => {
-      const [pattern, params] = pathToRegex(path10);
-      routes.push({ method: "POST", path: path10, pattern, params, handler: handlerName });
+    "server_post": (path13, handlerName) => {
+      const [pattern, params] = pathToRegex(path13);
+      routes.push({ method: "POST", path: path13, pattern, params, handler: handlerName });
       return null;
     },
     // server_put path handlerName -> null
-    "server_put": (path10, handlerName) => {
-      const [pattern, params] = pathToRegex(path10);
-      routes.push({ method: "PUT", path: path10, pattern, params, handler: handlerName });
+    "server_put": (path13, handlerName) => {
+      const [pattern, params] = pathToRegex(path13);
+      routes.push({ method: "PUT", path: path13, pattern, params, handler: handlerName });
       return null;
     },
     // server_patch path handlerName -> null
-    "server_patch": (path10, handlerName) => {
-      const [pattern, params] = pathToRegex(path10);
-      routes.push({ method: "PATCH", path: path10, pattern, params, handler: handlerName });
+    "server_patch": (path13, handlerName) => {
+      const [pattern, params] = pathToRegex(path13);
+      routes.push({ method: "PATCH", path: path13, pattern, params, handler: handlerName });
       return null;
     },
     // server_delete path handlerName -> null
-    "server_delete": (path10, handlerName) => {
-      const [pattern, params] = pathToRegex(path10);
-      routes.push({ method: "DELETE", path: path10, pattern, params, handler: handlerName });
+    "server_delete": (path13, handlerName) => {
+      const [pattern, params] = pathToRegex(path13);
+      routes.push({ method: "DELETE", path: path13, pattern, params, handler: handlerName });
       return null;
     },
     // server_start port -> string
     "server_start": (port) => {
+      if (__activeServer.server) {
+        try {
+          __activeServer.server.close();
+        } catch (_e) {
+        }
+        __activeServer.server = null;
+      }
       server = http.createServer(async (req, res) => {
         const requestStart = Date.now();
         const requestId = generateRequestId();
         currentRequestId = requestId;
         const method = req.method || "GET";
-        const { path: path10, query } = parseUrl(req.url || "/");
+        const { path: path13, query } = parseUrl(req.url || "/");
         const headers = req.headers;
         const body = await readBody(req);
         res.setHeader("Access-Control-Allow-Origin", "*");
@@ -22625,7 +19198,7 @@ function createHttpServerModule(callFn, callFunctionValue2) {
         let matched = false;
         for (const route of routes) {
           if (route.method !== method) continue;
-          const match = route.pattern.exec(path10);
+          const match = route.pattern.exec(path13);
           if (!match) continue;
           matched = true;
           let status = 200;
@@ -22634,7 +19207,7 @@ function createHttpServerModule(callFn, callFunctionValue2) {
             for (let i = 0; i < route.params.length; i++) {
               params[route.params[i]] = match[i + 1];
             }
-            const flReq = createFlRequest(method, path10, query, headers, body, params, requestId);
+            const flReq = createFlRequest(method, path13, query, headers, body, params, requestId);
             let rawResult;
             if (typeof route.handler === "string") {
               rawResult = callFn(route.handler, [flReq]);
@@ -22682,63 +19255,120 @@ function createHttpServerModule(callFn, callFunctionValue2) {
               }
             }
             const duration = Date.now() - requestStart;
-            logAccess(method, path10, status, duration, requestId);
+            logAccess(method, path13, status, duration, requestId);
           } catch (err4) {
             const status2 = 500;
             sendResponse(res, status2, { error: err4.message });
             const duration = Date.now() - requestStart;
-            logAccess(method, path10, status2, duration, requestId);
+            logAccess(method, path13, status2, duration, requestId);
           }
           return;
         }
         if (!matched) {
           const status = 404;
-          sendResponse(res, status, { error: "Not Found", path: path10 });
+          sendResponse(res, status, { error: "Not Found", path: path13 });
           const duration = Date.now() - requestStart;
-          logAccess(method, path10, status, duration, requestId);
+          logAccess(method, path13, status, duration, requestId);
         }
       });
-      wssPublic = new import_websocket_server.default({ noServer: true });
       server.on("upgrade", (req, socket, head) => {
-        if (!upgradeHandler || !wssPublic) {
+        if (!upgradeHandler) {
           socket.destroy();
           return;
         }
-        wssPublic.handleUpgrade(req, socket, head, (ws) => {
-          const sessionId = "wsc-" + crypto.randomBytes(8).toString("hex");
-          wsPublicMap.set(sessionId, ws);
-          ws.on("message", async (data, isBinary) => {
-            if (!wsClientMessageHandler) return;
-            const payload = isBinary ? data.toString("base64") : data.toString("utf8");
-            try {
-              await callFn(wsClientMessageHandler, [sessionId, payload, isBinary]);
-            } catch {
+        const key = req.headers["sec-websocket-key"];
+        if (!key) {
+          socket.destroy();
+          return;
+        }
+        const accept = crypto.createHash("sha1").update(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64");
+        socket.write([
+          "HTTP/1.1 101 Switching Protocols",
+          "Upgrade: websocket",
+          "Connection: Upgrade",
+          "Sec-WebSocket-Accept: " + accept,
+          "",
+          ""
+        ].join("\r\n"));
+        const sessionId = "wsc-" + crypto.randomBytes(8).toString("hex");
+        wsPublicMap.set(sessionId, socket);
+        let buf = Buffer.alloc(0);
+        socket.on("data", async (chunk) => {
+          buf = Buffer.concat([buf, chunk]);
+          while (buf.length >= 2) {
+            const fin = (buf[0] & 128) !== 0;
+            const opcode = buf[0] & 15;
+            const masked = (buf[1] & 128) !== 0;
+            let payloadLen = buf[1] & 127;
+            let hdrLen = 2;
+            if (payloadLen === 126) {
+              if (buf.length < 4) break;
+              payloadLen = buf.readUInt16BE(2);
+              hdrLen = 4;
+            } else if (payloadLen === 127) {
+              if (buf.length < 10) break;
+              payloadLen = Number(buf.readBigUInt64BE(2));
+              hdrLen = 10;
             }
-          });
-          ws.on("close", async (code, reason) => {
-            wsPublicMap.delete(sessionId);
-            if (wsClientCloseHandler) {
-              try {
-                await callFn(wsClientCloseHandler, [sessionId, code]);
-              } catch {
+            if (masked) hdrLen += 4;
+            if (buf.length < hdrLen + payloadLen) break;
+            let maskKey = null;
+            if (masked) maskKey = buf.slice(hdrLen - 4, hdrLen);
+            const payload = Buffer.from(buf.slice(hdrLen, hdrLen + payloadLen));
+            if (maskKey) {
+              for (let i = 0; i < payload.length; i++) {
+                payload[i] ^= maskKey[i % 4];
               }
             }
-          });
-          ws.on("error", () => {
-            wsPublicMap.delete(sessionId);
-          });
-          const upgradeReq = {
-            __fl_request: true,
-            method: "WS_UPGRADE",
-            path: req.url || "/",
-            headers: req.headers,
-            query: {},
-            body: "",
-            params: {},
-            session_id: sessionId
-          };
-          callFn(upgradeHandler, [upgradeReq]);
+            if (opcode === 8) {
+              wsPublicMap.delete(sessionId);
+              if (wsClientCloseHandler) {
+                try {
+                  await callFn(wsClientCloseHandler, [sessionId, 1e3]);
+                } catch {
+                }
+              }
+              socket.end();
+              return;
+            }
+            if (opcode === 9) {
+              socket.write(Buffer.from([138, 0]));
+            } else if (opcode === 1 || opcode === 2) {
+              if (wsClientMessageHandler) {
+                const isBinary = opcode === 2;
+                const data = isBinary ? payload.toString("base64") : payload.toString("utf8");
+                try {
+                  await callFn(wsClientMessageHandler, [sessionId, data, isBinary]);
+                } catch {
+                }
+              }
+            }
+            buf = buf.slice(hdrLen + payloadLen);
+          }
         });
+        socket.on("close", async () => {
+          wsPublicMap.delete(sessionId);
+          if (wsClientCloseHandler) {
+            try {
+              await callFn(wsClientCloseHandler, [sessionId, 1006]);
+            } catch {
+            }
+          }
+        });
+        socket.on("error", () => {
+          wsPublicMap.delete(sessionId);
+        });
+        const upgradeReq = {
+          __fl_request: true,
+          method: "WS_UPGRADE",
+          path: req.url || "/",
+          headers: req.headers,
+          query: {},
+          body: "",
+          params: {},
+          session_id: sessionId
+        };
+        callFn(upgradeHandler, [upgradeReq]);
       });
       server.on("error", (err4) => {
         if (err4.code === "EADDRINUSE") {
@@ -22748,6 +19378,7 @@ function createHttpServerModule(callFn, callFunctionValue2) {
         }
       });
       server.listen(port);
+      __activeServer.server = server;
       setInterval(() => {
       }, 1e4).unref();
       return `server listening on :${port}`;
@@ -22873,20 +19504,46 @@ function createHttpServerModule(callFn, callFunctionValue2) {
     },
     // ws_send_to_client sessionId data [isBinary] -> boolean
     "ws_send_to_client": (sessionId, data, isBinary = false) => {
-      const ws = wsPublicMap.get(sessionId);
-      if (!ws || ws.readyState !== import_websocket.default.OPEN) return false;
-      if (isBinary) {
-        ws.send(Buffer.from(data, "base64"));
-      } else {
-        ws.send(data);
+      const socket = wsPublicMap.get(sessionId);
+      if (!socket || socket.destroyed) return false;
+      try {
+        const payload = isBinary ? Buffer.from(data, "base64") : Buffer.from(data);
+        const opcode = isBinary ? 2 : 1;
+        let frame;
+        if (payload.length < 126) {
+          const h = Buffer.alloc(2);
+          h[0] = 128 | opcode;
+          h[1] = payload.length;
+          frame = Buffer.concat([h, payload]);
+        } else if (payload.length < 65536) {
+          const h = Buffer.alloc(4);
+          h[0] = 128 | opcode;
+          h[1] = 126;
+          h.writeUInt16BE(payload.length, 2);
+          frame = Buffer.concat([h, payload]);
+        } else {
+          const h = Buffer.alloc(10);
+          h[0] = 128 | opcode;
+          h[1] = 127;
+          h.writeBigUInt64BE(BigInt(payload.length), 2);
+          frame = Buffer.concat([h, payload]);
+        }
+        socket.write(frame);
+        return true;
+      } catch {
+        return false;
       }
-      return true;
     },
     // ws_close_client sessionId [code] -> null
     "ws_close_client": (sessionId, code = 1e3) => {
-      const ws = wsPublicMap.get(sessionId);
-      if (ws) {
-        ws.close(code);
+      const socket = wsPublicMap.get(sessionId);
+      if (socket && !socket.destroyed) {
+        const b = Buffer.alloc(4);
+        b[0] = 136;
+        b[1] = 2;
+        b.writeUInt16BE(code, 2);
+        socket.write(b);
+        socket.end();
         wsPublicMap.delete(sessionId);
       }
       return null;
@@ -22901,8 +19558,8 @@ function createHttpServerModule(callFn, callFunctionValue2) {
 // src/stdlib-db.ts
 var import_child_process4 = require("child_process");
 var KIMDB = process.env.KIMDB_URL || "http://localhost:40000";
-function kimdbReq(method, path10, body) {
-  const url2 = `${KIMDB}${path10}`;
+function kimdbReq(method, path13, body) {
+  const url2 = `${KIMDB}${path13}`;
   const args2 = ["-sf", "--max-time", "5"];
   if (method !== "GET") {
     args2.push("-X", method);
@@ -22930,7 +19587,28 @@ function sqliteExec(dbPath, sql) {
   }
   return r.stdout?.trim() ?? "";
 }
-// ── MariaDB CLI 직접 호출 ────────────────────────────────────
+function sqliteJson(dbPath, sql) {
+  const r = (0, import_child_process4.spawnSync)("sqlite3", ["-json", dbPath, sql], { timeout: 1e4, encoding: "utf-8" });
+  if (r.error) throw new Error(`sqlite3 error: ${r.error.message}`);
+  if ((r.status ?? 1) !== 0) {
+    const stderr = r.stderr?.trim() ?? "";
+    throw new Error(`sqlite3 exit ${r.status}${stderr ? ": " + stderr : ""}`);
+  }
+  const raw = r.stdout?.trim() ?? "";
+  if (!raw) return [];
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return [];
+  }
+}
+function bindParams(sql, params) {
+  return params.reduce(
+    (s, p) => s.replace("?", typeof p === "number" ? String(p) : `'${String(p).replace(/'/g, "''")}'`),
+    sql
+  );
+}
+// ── MariaDB CLI 직접 호출 (v11.4 beauty-salon-app 주입) ──────
 const MARIADB_SOCK = process.env.MARIADB_SOCK || "/data/data/com.termux/files/usr/tmp/mysqld.sock";
 const MARIADB_USER = process.env.MARIADB_USER || "root";
 const MARIADB_PASS = process.env.MARIADB_PASS || "";
@@ -22966,27 +19644,6 @@ function mariadbQueryRows(db, sql) {
     });
     return obj;
   });
-}
-function sqliteJson(dbPath, sql) {
-  const r = (0, import_child_process4.spawnSync)("sqlite3", ["-json", dbPath, sql], { timeout: 1e4, encoding: "utf-8" });
-  if (r.error) throw new Error(`sqlite3 error: ${r.error.message}`);
-  if ((r.status ?? 1) !== 0) {
-    const stderr = r.stderr?.trim() ?? "";
-    throw new Error(`sqlite3 exit ${r.status}${stderr ? ": " + stderr : ""}`);
-  }
-  const raw = r.stdout?.trim() ?? "";
-  if (!raw) return [];
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return [];
-  }
-}
-function bindParams(sql, params) {
-  return params.reduce(
-    (s, p) => s.replace("?", typeof p === "number" ? String(p) : `'${String(p).replace(/'/g, "''")}'`),
-    sql
-  );
 }
 function createDbModule() {
   return {
@@ -23067,9 +19724,9 @@ function createDbModule() {
     "db_query": (dbPath, sql, params = []) => {
       return sqliteJson(dbPath, bindParams(sql, params));
     },
-    // db_exec dbPath sql -> stdout string
-    "db_exec": (dbPath, sql) => {
-      return sqliteExec(dbPath, sql);
+    // db_exec dbPath sql [params] -> stdout string
+    "db_exec": (dbPath, sql, params = []) => {
+      return sqliteExec(dbPath, params.length > 0 ? bindParams(sql, params) : sql);
     },
     // db_insert dbPath table data -> true
     "db_insert": (dbPath, table, data) => {
@@ -23674,9 +20331,9 @@ function createModuleSystem() {
   return {
     // module_load path -> {exports} | null
     // Load a module from file or registry
-    "module_load": (path10) => {
-      if (registry.has(path10)) {
-        return registry.get(path10);
+    "module_load": (path13) => {
+      if (registry.has(path13)) {
+        return registry.get(path13);
       }
       return null;
     },
@@ -23692,9 +20349,9 @@ function createModuleSystem() {
     },
     // module_require path -> {exports}
     // Require and return all exports from a module
-    "module_require": (path10) => {
-      if (registry.has(path10)) {
-        return registry.get(path10) || {};
+    "module_require": (path13) => {
+      if (registry.has(path13)) {
+        return registry.get(path13) || {};
       }
       return {};
     },
@@ -23819,8 +20476,9 @@ function genId2() {
   return `ch_${++_chanIdCounter}_${Date.now()}`;
 }
 var Channel = class {
+  queue = [];
+  maxSize;
   constructor(size = 100) {
-    this.queue = [];
     this.maxSize = size;
   }
   /** 값을 채널에 보냄. 가득 차면 false 반환 */
@@ -24288,8 +20946,9 @@ var BINARY_OPS = {
   "or": "||"
 };
 var JSCodegen = class {
+  opts;
+  exportedNames = [];
   constructor() {
-    this.exportedNames = [];
     this.opts = { ...DEFAULT_OPTIONS };
   }
   generate(nodes, opts) {
@@ -24486,6 +21145,12 @@ ${exportsStr}
         return this.genFuncBlock(node);
       case "MODULE":
         return this.genModuleBlock(node);
+      case "SERVICE":
+        return this.genServiceBlock(node);
+      case "MODEL":
+        return this.genModelBlock(node);
+      case "CONTROLLER":
+        return this.genControllerBlock(node);
       default:
         return `/* unsupported block: ${node.type} */`;
     }
@@ -24503,6 +21168,111 @@ ${exportsStr}
       return body.map((n) => this.genNode(n)).join("\n");
     }
     return this.genNode(body);
+  }
+  genServiceBlock(node) {
+    const name = node.name;
+    const methods = node.fields.get("methods");
+    const inject = node.fields.get("inject");
+    const injectParams = inject ? Array.isArray(inject) ? inject.map((dep) => {
+      const depName = dep.kind === "variable" ? dep.name : dep.kind === "literal" ? String(dep.value) : String(dep);
+      return `private ${depName}: ${depName}`;
+    }).join(", ") : "" : "";
+    let methodsCode = "";
+    if (methods && methods.kind === "sexpr") {
+      const sExpr = methods;
+      methodsCode = sExpr.args.map((arg) => {
+        if (arg.kind === "sexpr" && arg.op === "fn") {
+          const fnExpr = arg;
+          const fnNameArg = fnExpr.args[0];
+          const fnParamsArg = fnExpr.args[1];
+          const fnBodyArg = fnExpr.args[2];
+          const fnName = fnNameArg.kind === "variable" ? fnNameArg.name.replace(/^\$/, "") : fnNameArg.kind === "literal" ? String(fnNameArg.value) : "method";
+          const fnParams = this.extractParamList(fnParamsArg).map((p) => p.replace(/^\$/, "")).join(", ");
+          const fnBody = fnBodyArg ? this.genNode(fnBodyArg) : "undefined";
+          return `  ${fnName}(${fnParams}) { return ${fnBody}; }`;
+        }
+        return "";
+      }).filter(Boolean).join("\n");
+    }
+    return [
+      `// Generated by FreeLang v11 \u2014 SERVICE block`,
+      `export class ${name} {`,
+      injectParams ? `  constructor(${injectParams}) {}` : `  constructor() {}`,
+      methodsCode,
+      `}`
+    ].join("\n");
+  }
+  genModelBlock(node) {
+    const name = node.name;
+    const table = node.fields.get("table") || name.toLowerCase() + "s";
+    const fields = node.fields.get("fields");
+    let sqlColumns = "  id SERIAL PRIMARY KEY";
+    let tsInterface = `export interface ${name} {
+  id: number;`;
+    if (fields && fields.kind === "sexpr") {
+      const sExpr = fields;
+      for (const arg of sExpr.args) {
+        if (arg.kind === "sexpr") {
+          const fieldExpr = arg;
+          const fieldName = fieldExpr.op.startsWith("$") || fieldExpr.op.startsWith(":") ? fieldExpr.op : String(fieldExpr.args[0].value || fieldExpr.op);
+          const cleanFieldName = fieldName.replace(/^[\$:]/, "").replace(/-/g, "_");
+          sqlColumns += `,
+  ${cleanFieldName} VARCHAR(255)`;
+          tsInterface += `
+  ${cleanFieldName.replace(/_/g, "")}: string;`;
+        }
+      }
+    }
+    tsInterface += `
+  createdAt: Date;
+  updatedAt: Date;
+}`;
+    return [
+      `-- Generated by FreeLang v11 \u2014 MODEL block (SQL)`,
+      `CREATE TABLE IF NOT EXISTS ${table} (`,
+      sqlColumns,
+      `,
+  created_at TIMESTAMP DEFAULT NOW(),`,
+      `
+  updated_at TIMESTAMP DEFAULT NOW()`,
+      `
+);`,
+      ``,
+      `// TypeScript interface`,
+      tsInterface
+    ].join("\n");
+  }
+  genControllerBlock(node) {
+    const prefix = node.fields.get("prefix") || "/";
+    const routes = node.fields.get("routes");
+    let routeCode = "";
+    if (routes && routes.kind === "sexpr") {
+      const sExpr = routes;
+      for (let i = 0; i < sExpr.args.length; i += 2) {
+        const methodLit = sExpr.args[i];
+        const routeLit = sExpr.args[i + 1];
+        const handlerLit = sExpr.args[i + 2];
+        const method = methodLit.kind === "literal" ? String(methodLit.value) : "GET";
+        const route = routeLit.kind === "literal" ? String(routeLit.value) : "/";
+        const fullRoute = prefix === "/" ? route : `${prefix}${route}`;
+        routeCode += `router.${method.toLowerCase()}("${fullRoute}", async (req, res) => {
+  try {
+    // TODO: Execute handler
+    res.json({ status: 200 });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+`;
+      }
+    }
+    return [
+      `// Generated by FreeLang v11 \u2014 CONTROLLER block`,
+      `import { Router } from "express";`,
+      `export const router = Router();`,
+      ``,
+      routeCode
+    ].join("\n");
   }
   extractVarName(node) {
     if (node.kind === "variable") {
@@ -26213,9 +22983,11 @@ function createServiceModule() {
 }
 
 // src/stdlib-ws.ts
+var net = __toESM(require("net"));
+var crypto3 = __toESM(require("crypto"));
 function createWsModule(callFn) {
   const connections = /* @__PURE__ */ new Map();
-  let wss = null;
+  let tcpServer = null;
   let connCounter = 0;
   let onConnectFn = "ws_on_connect";
   let onMessageFn = "ws_on_message";
@@ -26230,34 +23002,155 @@ function createWsModule(callFn) {
   function makeId() {
     return `ws_${++connCounter}_${Date.now()}`;
   }
+  function buildServerFrame(data, opcode = 1) {
+    const payload = typeof data === "string" ? Buffer.from(data) : data;
+    const len = payload.length;
+    if (len < 126) {
+      const h = Buffer.alloc(2);
+      h[0] = 128 | opcode;
+      h[1] = len;
+      return Buffer.concat([h, payload]);
+    } else if (len < 65536) {
+      const h = Buffer.alloc(4);
+      h[0] = 128 | opcode;
+      h[1] = 126;
+      h.writeUInt16BE(len, 2);
+      return Buffer.concat([h, payload]);
+    } else {
+      const h = Buffer.alloc(10);
+      h[0] = 128 | opcode;
+      h[1] = 127;
+      h.writeBigUInt64BE(BigInt(len), 2);
+      return Buffer.concat([h, payload]);
+    }
+  }
+  function buildCloseFrame(code = 1e3) {
+    const b = Buffer.alloc(4);
+    b[0] = 136;
+    b[1] = 2;
+    b.writeUInt16BE(code, 2);
+    return b;
+  }
+  function buildPongFrame() {
+    return Buffer.from([138, 0]);
+  }
+  function drainFrames(buf) {
+    const complete = [];
+    let offset = 0;
+    while (offset + 2 <= buf.length) {
+      const fin = (buf[offset] & 128) !== 0;
+      const opcode = buf[offset] & 15;
+      const masked = (buf[offset + 1] & 128) !== 0;
+      let payloadLen = buf[offset + 1] & 127;
+      let hdrLen = 2;
+      if (payloadLen === 126) {
+        if (offset + 4 > buf.length) break;
+        payloadLen = buf.readUInt16BE(offset + 2);
+        hdrLen = 4;
+      } else if (payloadLen === 127) {
+        if (offset + 10 > buf.length) break;
+        payloadLen = Number(buf.readBigUInt64BE(offset + 2));
+        hdrLen = 10;
+      }
+      if (masked) hdrLen += 4;
+      if (offset + hdrLen + payloadLen > buf.length) break;
+      let maskKey = null;
+      if (masked) maskKey = buf.slice(offset + hdrLen - 4, offset + hdrLen);
+      const payload = Buffer.from(buf.slice(offset + hdrLen, offset + hdrLen + payloadLen));
+      if (maskKey) {
+        for (let i = 0; i < payload.length; i++) {
+          payload[i] ^= maskKey[i % 4];
+        }
+      }
+      complete.push({ fin, opcode, payload });
+      offset += hdrLen + payloadLen;
+    }
+    return { complete, remaining: buf.slice(offset) };
+  }
+  function parseHttpHeaders(data) {
+    const headers = {};
+    const lines = data.toString().split("\r\n");
+    for (let i = 1; i < lines.length; i++) {
+      if (lines[i] === "") break;
+      const [key, value] = lines[i].split(": ");
+      if (key) headers[key.toLowerCase()] = value;
+    }
+    return headers;
+  }
   return {
     // ws_start port → "ws listening on <port>"
     "ws_start": (port) => {
-      wss = new import_websocket_server.default({ port });
-      wss.on("connection", (socket) => {
-        const id = makeId();
-        connections.set(id, socket);
-        tryCall(onConnectFn, [id]);
-        socket.on("message", (data) => {
-          tryCall(onMessageFn, [id, data.toString()]);
+      tcpServer = net.createServer((socket) => {
+        let handshakeDone = false;
+        let buf = Buffer.alloc(0);
+        let connId = "";
+        socket.once("data", (data) => {
+          const headerEnd = data.indexOf("\r\n\r\n");
+          if (headerEnd === -1) {
+            socket.destroy();
+            return;
+          }
+          const headers = parseHttpHeaders(data);
+          const key = headers["sec-websocket-key"];
+          if (!key) {
+            socket.destroy();
+            return;
+          }
+          const accept = crypto3.createHash("sha1").update(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64");
+          socket.write([
+            "HTTP/1.1 101 Switching Protocols",
+            "Upgrade: websocket",
+            "Connection: Upgrade",
+            "Sec-WebSocket-Accept: " + accept,
+            "",
+            ""
+          ].join("\r\n"));
+          handshakeDone = true;
+          connId = makeId();
+          connections.set(connId, socket);
+          tryCall(onConnectFn, [connId]);
+          buf = Buffer.alloc(0);
+          socket.on("data", (chunk) => {
+            buf = Buffer.concat([buf, chunk]);
+            const { complete, remaining } = drainFrames(buf);
+            buf = remaining;
+            for (const frame of complete) {
+              if (frame.opcode === 8) {
+                connections.delete(connId);
+                tryCall(onCloseFn, [connId]);
+                socket.end();
+                return;
+              }
+              if (frame.opcode === 9) {
+                socket.write(buildPongFrame());
+                continue;
+              }
+              if (frame.opcode === 1 || frame.opcode === 2) {
+                tryCall(onMessageFn, [connId, frame.payload.toString()]);
+              }
+            }
+          });
         });
         socket.on("close", () => {
-          connections.delete(id);
-          tryCall(onCloseFn, [id]);
+          if (handshakeDone && connId) {
+            connections.delete(connId);
+            tryCall(onCloseFn, [connId]);
+          }
         });
         socket.on("error", (err4) => {
-          tryCall(onErrorFn, [id, err4.message]);
+          if (handshakeDone && connId) {
+            tryCall(onErrorFn, [connId, err4.message]);
+          }
         });
       });
+      tcpServer.listen(port);
       return `ws listening on ${port}`;
     },
-    // ws_start_with_http httpPort → attach to existing HTTP port not supported in stdlib-server
-    // Instead start standalone WS on separate port (recommended)
     // ws_stop → null
     "ws_stop": () => {
-      if (wss) {
-        wss.close();
-        wss = null;
+      if (tcpServer) {
+        tcpServer.close();
+        tcpServer = null;
       }
       connections.clear();
       return null;
@@ -26265,68 +23158,88 @@ function createWsModule(callFn) {
     // ws_send connId message → boolean
     "ws_send": (connId, message) => {
       const socket = connections.get(connId);
-      if (!socket || socket.readyState !== import_websocket.default.OPEN) return false;
-      socket.send(message);
-      return true;
+      if (!socket || socket.destroyed) return false;
+      try {
+        socket.write(buildServerFrame(message));
+        return true;
+      } catch {
+        return false;
+      }
     },
     // ws_send_json connId data → boolean
     "ws_send_json": (connId, data) => {
       const socket = connections.get(connId);
-      if (!socket || socket.readyState !== import_websocket.default.OPEN) return false;
-      socket.send(JSON.stringify(data));
-      return true;
+      if (!socket || socket.destroyed) return false;
+      try {
+        socket.write(buildServerFrame(JSON.stringify(data)));
+        return true;
+      } catch {
+        return false;
+      }
     },
     // ws_broadcast message → sent count
     "ws_broadcast": (message) => {
       let count = 0;
       for (const [, socket] of connections) {
-        if (socket.readyState === import_websocket.default.OPEN) {
-          socket.send(message);
-          count++;
+        if (!socket.destroyed) {
+          try {
+            socket.write(buildServerFrame(message));
+            count++;
+          } catch {
+          }
         }
       }
       return count;
     },
     // ws_broadcast_json data → sent count
     "ws_broadcast_json": (data) => {
-      const msg = JSON.stringify(data);
+      const json = JSON.stringify(data);
       let count = 0;
       for (const [, socket] of connections) {
-        if (socket.readyState === import_websocket.default.OPEN) {
-          socket.send(msg);
-          count++;
+        if (!socket.destroyed) {
+          try {
+            socket.write(buildServerFrame(json));
+            count++;
+          } catch {
+          }
         }
       }
       return count;
     },
-    // ws_close connId → boolean
-    "ws_close": (connId) => {
+    // ws_close connId [code] → null
+    "ws_close": (connId, code = 1e3) => {
       const socket = connections.get(connId);
-      if (!socket) return false;
-      socket.close();
-      connections.delete(connId);
-      return true;
+      if (socket && !socket.destroyed) {
+        socket.write(buildCloseFrame(code));
+        socket.end();
+        connections.delete(connId);
+      }
+      return null;
     },
-    // ws_clients → connId[]
-    "ws_clients": () => Array.from(connections.keys()),
+    // ws_clients → [connId, ...]
+    "ws_clients": () => {
+      return Array.from(connections.keys());
+    },
     // ws_count → number
-    "ws_count": () => connections.size,
-    // ws_on_connect_fn handlerName → set connect handler
+    "ws_count": () => {
+      return connections.size;
+    },
+    // ws_on_connect_fn handlerName → null
     "ws_on_connect_fn": (name) => {
       onConnectFn = name;
       return null;
     },
-    // ws_on_message_fn handlerName → set message handler
+    // ws_on_message_fn handlerName → null
     "ws_on_message_fn": (name) => {
       onMessageFn = name;
       return null;
     },
-    // ws_on_close_fn handlerName → set close handler
+    // ws_on_close_fn handlerName → null
     "ws_on_close_fn": (name) => {
       onCloseFn = name;
       return null;
     },
-    // ws_on_error_fn handlerName → set error handler
+    // ws_on_error_fn handlerName → null
     "ws_on_error_fn": (name) => {
       onErrorFn = name;
       return null;
@@ -26352,21 +23265,24 @@ function createWscModule(callFn) {
     return `wsc_${++clientCounter}_${Date.now()}`;
   }
   function setupSocket(connId, socket) {
-    socket.on("open", () => {
+    socket.addEventListener("open", () => {
       tryCall(onOpenFn, [connId]);
     });
-    socket.on("message", (data) => {
-      tryCall(onMessageFn, [connId, data.toString()]);
+    socket.addEventListener("message", (event) => {
+      const data = event.data;
+      const message = typeof data === "string" ? data : data instanceof ArrayBuffer ? Buffer.from(new Uint8Array(data)).toString() : data.toString();
+      tryCall(onMessageFn, [connId, message]);
     });
-    socket.on("close", () => {
+    socket.addEventListener("close", () => {
       const client = clients.get(connId);
       if (client && !client.reconnecting) {
         clients.delete(connId);
       }
       tryCall(onCloseFn, [connId]);
     });
-    socket.on("error", (err4) => {
-      tryCall(onErrorFn, [connId, err4.message]);
+    socket.addEventListener("error", (event) => {
+      const msg = event.message ?? "WebSocket error";
+      tryCall(onErrorFn, [connId, msg]);
     });
   }
   function connectSocket(url2, token) {
@@ -26375,7 +23291,7 @@ function createWscModule(callFn) {
     if (token) {
       headers["authorization"] = `Bearer ${token}`;
     }
-    const socket = new import_websocket.default(url2, {
+    const socket = new globalThis.WebSocket(url2, {
       headers: Object.keys(headers).length > 0 ? headers : void 0
     });
     const client = {
@@ -26396,7 +23312,7 @@ function createWscModule(callFn) {
     // wsc_send connId message → boolean
     "wsc_send": (connId, message) => {
       const client = clients.get(connId);
-      if (!client || client.socket.readyState !== import_websocket.default.OPEN) return false;
+      if (!client || client.socket.readyState !== globalThis.WebSocket.OPEN) return false;
       try {
         client.socket.send(message);
         return true;
@@ -26407,7 +23323,7 @@ function createWscModule(callFn) {
     // wsc_send_json connId data → boolean
     "wsc_send_json": (connId, data) => {
       const client = clients.get(connId);
-      if (!client || client.socket.readyState !== import_websocket.default.OPEN) return false;
+      if (!client || client.socket.readyState !== globalThis.WebSocket.OPEN) return false;
       try {
         client.socket.send(JSON.stringify(data));
         return true;
@@ -26433,13 +23349,13 @@ function createWscModule(callFn) {
       if (!client) return "CLOSED";
       const socket = client.socket;
       switch (socket.readyState) {
-        case import_websocket.default.CONNECTING:
+        case globalThis.WebSocket.CONNECTING:
           return "CONNECTING";
-        case import_websocket.default.OPEN:
+        case globalThis.WebSocket.OPEN:
           return "OPEN";
-        case import_websocket.default.CLOSING:
+        case globalThis.WebSocket.CLOSING:
           return "CLOSING";
-        case import_websocket.default.CLOSED:
+        case globalThis.WebSocket.CLOSED:
           return "CLOSED";
         default:
           return "UNKNOWN";
@@ -26485,12 +23401,12 @@ function createWscModule(callFn) {
         setTimeout(() => {
           const currentClient = clients.get(connId);
           if (!currentClient) return;
-          const newSocket = new import_websocket.default(currentClient.url, {
+          const newSocket = new globalThis.WebSocket(currentClient.url, {
             headers: currentClient.token ? { authorization: `Bearer ${currentClient.token}` } : void 0
           });
           currentClient.socket = newSocket;
           setupSocket(connId, newSocket);
-          newSocket.on("open", () => {
+          newSocket.addEventListener("open", () => {
             const openClient = clients.get(connId);
             if (openClient) {
               openClient.reconnecting = false;
@@ -26498,7 +23414,7 @@ function createWscModule(callFn) {
               tryCall(onOpenFn, [connId]);
             }
           });
-          newSocket.on("close", () => {
+          newSocket.addEventListener("close", () => {
             const closeClient = clients.get(connId);
             if (closeClient && closeClient.reconnecting) {
               attemptReconnect();
@@ -26506,8 +23422,9 @@ function createWscModule(callFn) {
               clients.delete(connId);
             }
           });
-          newSocket.on("error", (err4) => {
-            tryCall(onErrorFn, [connId, err4.message]);
+          newSocket.addEventListener("error", (event) => {
+            const msg = event.message ?? "WebSocket error";
+            tryCall(onErrorFn, [connId, msg]);
             const errClient = clients.get(connId);
             if (errClient && errClient.reconnecting) {
               attemptReconnect();
@@ -26883,12 +23800,10 @@ function suggestSimilar(name, candidates) {
 
 // src/profiler.ts
 var Profiler = class {
-  constructor() {
-    this.enabled = false;
-    this.entries = /* @__PURE__ */ new Map();
-    // 호출 스택: selfMs(자식 제외 시간) 계산용
-    this.callStack = [];
-  }
+  enabled = false;
+  entries = /* @__PURE__ */ new Map();
+  // 호출 스택: selfMs(자식 제외 시간) 계산용
+  callStack = [];
   /**
    * enter(name) → exit 함수 반환
    * exit 호출 시 경과 시간 기록
@@ -27325,9 +24240,7 @@ function callFunctionValueRaw(interp, fn, args2) {
 
 // src/macro-expander.ts
 var MacroExpander = class {
-  constructor() {
-    this.macros = /* @__PURE__ */ new Map();
-  }
+  macros = /* @__PURE__ */ new Map();
   define(name, params, body) {
     this.macros.set(name, { name, params, body });
   }
@@ -27457,14 +24370,12 @@ var MacroExpander = class {
 
 // src/protocol.ts
 var ProtocolRegistry = class {
-  constructor() {
-    // protocolName → Protocol
-    this.protocols = /* @__PURE__ */ new Map();
-    // "ProtocolName:TypeName" → ProtocolImpl
-    this.impls = /* @__PURE__ */ new Map();
-    // methodName → Set<protocolName> (역인덱스: 어떤 프로토콜에 속하는지)
-    this.methodIndex = /* @__PURE__ */ new Map();
-  }
+  // protocolName → Protocol
+  protocols = /* @__PURE__ */ new Map();
+  // "ProtocolName:TypeName" → ProtocolImpl
+  impls = /* @__PURE__ */ new Map();
+  // methodName → Set<protocolName> (역인덱스: 어떤 프로토콜에 속하는지)
+  methodIndex = /* @__PURE__ */ new Map();
   defineProtocol(proto) {
     this.protocols.set(proto.name, proto);
     for (const method of proto.methods) {
@@ -27544,9 +24455,7 @@ var ProtocolRegistry = class {
 
 // src/struct-system.ts
 var StructRegistry = class {
-  constructor() {
-    this.structs = /* @__PURE__ */ new Map();
-  }
+  structs = /* @__PURE__ */ new Map();
   /** Struct 정의 등록 */
   define(def) {
     this.structs.set(def.name, def);
@@ -27627,20 +24536,18 @@ var StructRegistry = class {
 
 // src/debugger.ts
 var DebugSession = class _DebugSession {
-  constructor() {
-    /** 중단점 집합 — "file:line" 형태 */
-    this.breakpoints = /* @__PURE__ */ new Set();
-    /** step 모드 — true면 모든 줄에서 break */
-    this.stepMode = false;
-    /** 디버그 모드 활성화 여부 */
-    this.enabled = false;
-    /** 중단점 도달 시 호출할 콜백 (기본: 콘솔 출력) */
-    this.onBreakCallback = null;
-    /** 소스맵 (선택적) */
-    this.sourceMap = null;
-    /** 브레이크 이벤트 로그 (테스트 검증용) */
-    this.breakLog = [];
-  }
+  /** 중단점 집합 — "file:line" 형태 */
+  breakpoints = /* @__PURE__ */ new Set();
+  /** step 모드 — true면 모든 줄에서 break */
+  stepMode = false;
+  /** 디버그 모드 활성화 여부 */
+  enabled = false;
+  /** 중단점 도달 시 호출할 콜백 (기본: 콘솔 출력) */
+  onBreakCallback = null;
+  /** 소스맵 (선택적) */
+  sourceMap = null;
+  /** 브레이크 이벤트 로그 (테스트 검증용) */
+  breakLog = [];
   static _key(file, line) {
     return `${file}:${line}`;
   }
@@ -27706,9 +24613,7 @@ function handleBreak(session, loc, env) {
 
 // src/cot.ts
 var ChainOfThought = class {
-  constructor() {
-    this.steps = [];
-  }
+  steps = [];
   /**
    * 추론 단계 추가 + 즉시 실행
    * @param thought 이 단계에서 하는 생각 (설명)
@@ -27859,12 +24764,10 @@ function evalCotForm(args2, evalFn, setVar, getVar) {
 
 // src/tot.ts
 var TreeOfThought = class {
-  constructor() {
-    this._branches = [];
-    this._scoreFn = null;
-    this._pruneThreshold = 0;
-    this._executed = [];
-  }
+  _branches = [];
+  _scoreFn = null;
+  _pruneThreshold = 0;
+  _executed = [];
   /**
    * 분기 추가: 가설 이름과 실행 함수
    */
@@ -27978,9 +24881,7 @@ function clamp2(v, min, max) {
 
 // src/reflect.ts
 var Reflector = class {
-  constructor() {
-    this.criteriaList = [];
-  }
+  criteriaList = [];
   addCriteria(c) {
     this.criteriaList.push(c);
     return this;
@@ -28076,10 +24977,12 @@ function evalReflectForm(opts) {
 
 // src/agent.ts
 var FLAgent = class {
+  state;
+  options;
+  // 미리 등록된 단계 함수 목록 (step() 메서드로 추가)
+  stepFunctions = [];
+  stepCursor = 0;
   constructor(opts) {
-    // 미리 등록된 단계 함수 목록 (step() 메서드로 추가)
-    this.stepFunctions = [];
-    this.stepCursor = 0;
     this.options = opts;
     this.state = {
       goal: opts.goal,
@@ -28301,20 +25204,26 @@ function createAgentBuiltins(interp) {
 
 // src/interpreter.ts
 var Interpreter = class {
+  context;
+  // Public for testing
+  logger;
+  searchAdapter;
+  // Phase 9a: WebSearch
+  learnedFactsStore;
+  // Phase 9b: Learning persistence
+  currentLine = 0;
+  // FreeLang source line tracking
+  callDepth = 0;
+  static MAX_CALL_DEPTH = 5e3;
+  // Phase 61: 상향 (trampoline이 100만 재귀 처리)
+  // Phase 61: TCO 모드 — eval이 꼬리 위치 함수 호출을 TailCall 토큰으로 반환
+  tcoMode = false;
+  // Phase 52: FL 파일 import 지원
+  importedFiles = /* @__PURE__ */ new Set();
+  currentFilePath = process.cwd();
+  // Phase 78: 디버거 세션
+  debugSession = getGlobalDebugSession();
   constructor(logger, options) {
-    // Phase 9b: Learning persistence
-    this.currentLine = 0;
-    // FreeLang source line tracking
-    this.callDepth = 0;
-    // Phase 61: 상향 (trampoline이 100만 재귀 처리)
-    // Phase 61: TCO 모드 — eval이 꼬리 위치 함수 호출을 TailCall 토큰으로 반환
-    this.tcoMode = false;
-    // Phase 52: FL 파일 import 지원
-    this.importedFiles = /* @__PURE__ */ new Set();
-    this.currentFilePath = process.cwd();
-    // Phase 78: 디버거 세션
-    this.debugSession = getGlobalDebugSession();
-    this.serverConfig = null;
     this.logger = logger || getGlobalLogger();
     const strictMode = options?.strict ?? process.env.FREELANG_STRICT === "1";
     this.context = {
@@ -28351,9 +25260,6 @@ var Interpreter = class {
     this.registerBuiltinTypeClasses();
     this.registerStandardMacros();
     this.registerAgentBuiltins();
-  }
-  static {
-    this.MAX_CALL_DEPTH = 5e3;
   }
   // Phase 98: Agent 빌트인 함수 등록
   registerAgentBuiltins() {
@@ -28482,6 +25388,101 @@ var Interpreter = class {
   }
   evalBlock(block) {
     switch (block.type) {
+      case "PAGE":
+        this.context.lastValue = this.handlePageBlock(block);
+        break;
+      case "API":
+        this.context.lastValue = this.handleApiBlock(block);
+        break;
+      case "COMPONENT":
+        this.context.lastValue = this.handleComponentBlock(block);
+        break;
+      case "FORM":
+        this.context.lastValue = this.handleFormBlock(block);
+        break;
+      case "SERVICE":
+        this.context.lastValue = this.handleServiceBlock(block);
+        break;
+      case "CONTROLLER":
+        this.context.lastValue = this.handleControllerBlock(block);
+        break;
+      case "GUARD":
+        this.context.lastValue = this.handleGuardBlock(block);
+        break;
+      case "MODEL":
+        this.context.lastValue = this.handleModelBlock(block);
+        break;
+      case "QUERY":
+        this.context.lastValue = this.handleQueryBlock(block);
+        break;
+      case "MIGRATION":
+        this.context.lastValue = this.handleMigrationBlock(block);
+        break;
+      case "REPOSITORY":
+        this.context.lastValue = this.handleRepositoryBlock(block);
+        break;
+      case "DATABASE":
+        this.context.lastValue = this.handleDatabaseBlock(block);
+        break;
+      case "CACHE":
+        this.context.lastValue = this.handleCacheBlock(block);
+        break;
+      case "CACHED":
+        this.context.lastValue = this.handleCachedBlock(block);
+        break;
+      case "KAFKA":
+        this.context.lastValue = this.handleKafkaBlock(block);
+        break;
+      case "PRODUCER":
+        this.context.lastValue = this.handleProducerBlock(block);
+        break;
+      case "CONSUMER":
+        this.context.lastValue = this.handleConsumerBlock(block);
+        break;
+      case "QUEUE":
+        this.context.lastValue = this.handleQueueBlock(block);
+        break;
+      case "RABBITMQ":
+        this.context.lastValue = this.handleRabbitMQBlock(block);
+        break;
+      case "JWT":
+        this.context.lastValue = this.handleJWTBlock(block);
+        break;
+      case "OAUTH":
+        this.context.lastValue = this.handleOAuthBlock(block);
+        break;
+      case "DOCKERFILE":
+        this.context.lastValue = this.handleDockerfileBlock(block);
+        break;
+      case "DOCKER-COMPOSE":
+        this.context.lastValue = this.handleDockerComposeBlock(block);
+        break;
+      case "K8S-DEPLOYMENT":
+        this.context.lastValue = this.handleK8sDeploymentBlock(block);
+        break;
+      case "K8S-SERVICE":
+        this.context.lastValue = this.handleK8sServiceBlock(block);
+        break;
+      case "K8S-INGRESS":
+        this.context.lastValue = this.handleK8sIngressBlock(block);
+        break;
+      case "AWS":
+      case "AWS-S3":
+      case "AWS-LAMBDA":
+      case "AWS-RDS":
+      case "AWS-SQS":
+        this.context.lastValue = this.handleAwsBlock(block);
+        break;
+      case "GCP":
+      case "GCP-CLOUD-RUN":
+      case "GCP-BIGQUERY":
+        this.context.lastValue = this.handleGcpBlock(block);
+        break;
+      case "AZURE":
+      case "AZURE-FUNCTION":
+      case "AZURE-COSMOS":
+        this.context.lastValue = this.handleAzureBlock(block);
+        break;
       case "SERVER":
         this.handleServerBlock(block);
         break;
@@ -28523,6 +25524,556 @@ var Interpreter = class {
     const callFnVal = (fn, args2) => interp.callFunctionValue(fn, args2);
     const state = evalAgentBlock(block.fields, ev, callFnVal);
     this.context.lastValue = state;
+  }
+  // Phase 11 v11: [PAGE :path "/" :name "Home" :render "<h1>...</h1>"]
+  handlePageBlock(block) {
+    const renderNode = block.fields.get("render");
+    if (!renderNode) {
+      return null;
+    }
+    const params = this.context.__params || {};
+    this.context.variables.push();
+    for (const [key, value] of Object.entries(params)) {
+      this.context.variables.set(`$${key}`, value);
+    }
+    try {
+      let html;
+      if (renderNode.kind === "block") {
+        this.evalBlock(renderNode);
+        html = this.context.lastValue;
+      } else {
+        html = this.eval(renderNode);
+      }
+      if (typeof html === "string") {
+        let interpolated = html;
+        for (const [key, value] of Object.entries(params)) {
+          interpolated = interpolated.replace(new RegExp(`{{\\s*${key}\\s*}}`, "g"), String(value));
+        }
+        const stateNode = block.fields.get("state");
+        if (stateNode) {
+          const stateVal = this.eval(stateNode);
+          const stateJson = JSON.stringify(stateVal);
+          interpolated = interpolated + `
+<script>window.__state = ${stateJson};</script>`;
+        }
+        return interpolated;
+      }
+      return html;
+    } finally {
+      this.context.variables.pop();
+    }
+  }
+  // Phase 11 MVP: [API :methods ["POST"] :path "/..." :do (create ...)]
+  handleApiBlock(block) {
+    const doNode = block.fields.get("do");
+    if (!doNode) {
+      return { status: 400, json: { error: "missing :do" } };
+    }
+    this.context.variables.push();
+    try {
+      const result = this.eval(doNode);
+      if (result && typeof result === "object") {
+        if (result.status !== void 0 && result.json !== void 0) {
+          return result;
+        }
+        return { status: 200, json: result };
+      }
+      return { status: 200, json: result };
+    } finally {
+      this.context.variables.pop();
+    }
+  }
+  // Phase 11 v11: [COMPONENT name :render ... :state {...} :methods {...}]
+  handleComponentBlock(block) {
+    const renderNode = block.fields.get("render");
+    if (!renderNode) {
+      return null;
+    }
+    const stateNode = block.fields.get("state");
+    if (stateNode && stateNode.kind === "block" && stateNode.type === "Map") {
+      const entries = stateNode.fields.get("entries") || [];
+      this.context.variables.push();
+      for (let i = 0; i < entries.length - 1; i += 2) {
+        const key = entries[i]?.kind === "keyword" ? entries[i].name : String(entries[i]);
+        const value = this.eval(entries[i + 1]);
+        this.context.variables.set(`$${key}`, value);
+      }
+    }
+    const methodsNode = block.fields.get("methods");
+    const html = this.eval(renderNode);
+    if (stateNode) {
+      this.context.variables.pop();
+    }
+    return html;
+  }
+  // Phase 11 v11: [FORM name :fields [...] :validation ...]
+  handleFormBlock(block) {
+    const fieldsNode = block.fields.get("fields");
+    if (!fieldsNode) {
+      return null;
+    }
+    const fields = Array.isArray(fieldsNode) ? fieldsNode : [fieldsNode];
+    let formHtml = "<form>\n";
+    for (const field of fields) {
+      if (field?.kind === "block" && field?.type === "Map") {
+        const name = field.fields.get("name") || "field";
+        const type = field.fields.get("type") || "text";
+        formHtml += `  <input type="${type}" name="${name}" />
+`;
+      }
+    }
+    formHtml += "</form>";
+    return formHtml;
+  }
+  // Phase 11 v11: [SERVICE name :inject [...] :methods {...}]
+  handleServiceBlock(block) {
+    const name = block.name;
+    const injectNode = block.fields.get("inject");
+    const methodsNode = block.fields.get("methods");
+    const service = {
+      name,
+      methods: {}
+    };
+    if (methodsNode && methodsNode.kind === "block" && methodsNode.type === "Map") {
+      const entries = methodsNode.fields.get("entries") || [];
+      for (let i = 0; i < entries.length - 1; i += 2) {
+        const methodName = entries[i]?.kind === "keyword" ? entries[i].name : String(entries[i]);
+        const methodFn = this.eval(entries[i + 1]);
+        service.methods[methodName] = methodFn;
+      }
+    }
+    this.context.services = this.context.services || /* @__PURE__ */ new Map();
+    this.context.services.set(name, service);
+    return { status: "registered", service: name };
+  }
+  // Phase 11 v11: [CONTROLLER name :prefix "/api" :routes {...}]
+  handleControllerBlock(block) {
+    const name = block.name;
+    const prefix = this.eval(block.fields.get("prefix")) || "";
+    const routesNode = block.fields.get("routes");
+    const controller = {
+      name,
+      prefix,
+      routes: []
+    };
+    if (routesNode && routesNode.kind === "block" && routesNode.type === "Map") {
+      const entries = routesNode.fields.get("entries") || [];
+      for (let i = 0; i < entries.length - 1; i += 2) {
+        const routeKey = entries[i]?.kind === "keyword" ? entries[i].name : String(entries[i]);
+        const routeHandler = this.eval(entries[i + 1]);
+        controller.routes.push({ method: "GET", path: routeKey, handler: routeHandler });
+      }
+    }
+    this.context.controllers = this.context.controllers || /* @__PURE__ */ new Map();
+    this.context.controllers.set(name, controller);
+    return { status: "registered", controller: name };
+  }
+  // Phase 11 v11: [GUARD name :strategy "jwt" :check (fn ...)]
+  handleGuardBlock(block) {
+    const name = block.name;
+    const strategy = this.eval(block.fields.get("strategy")) || "none";
+    const checkFn = this.eval(block.fields.get("check"));
+    const guard = {
+      name,
+      strategy,
+      check: checkFn
+    };
+    this.context.guards = this.context.guards || /* @__PURE__ */ new Map();
+    this.context.guards.set(name, guard);
+    return { status: "registered", guard: name };
+  }
+  // Phase 11 v11: [MODEL name :table "users" :fields {...}]
+  handleModelBlock(block) {
+    const name = block.name;
+    const tableName = this.eval(block.fields.get("table")) || name.toLowerCase();
+    const dbType = this.eval(block.fields.get("db")) || "postgresql";
+    const fieldsNode = block.fields.get("fields");
+    const model = {
+      name,
+      tableName,
+      dbType,
+      fields: {}
+    };
+    if (fieldsNode && fieldsNode.kind === "block" && fieldsNode.type === "Map") {
+      const entries = fieldsNode.fields.get("entries") || [];
+      for (let i = 0; i < entries.length - 1; i += 2) {
+        const fieldName = entries[i]?.kind === "keyword" ? entries[i].name : String(entries[i]);
+        const fieldType = this.eval(entries[i + 1]);
+        model.fields[fieldName] = fieldType;
+      }
+    }
+    this.context.models = this.context.models || /* @__PURE__ */ new Map();
+    this.context.models.set(name, model);
+    return { status: "registered", model: name };
+  }
+  // Phase 11 v11: [QUERY name :model User :where {...}]
+  handleQueryBlock(block) {
+    const name = block.name;
+    const modelName = this.eval(block.fields.get("model"));
+    const whereNode = block.fields.get("where");
+    const query = {
+      name,
+      model: modelName,
+      where: {}
+    };
+    if (whereNode && whereNode.kind === "block" && whereNode.type === "Map") {
+      const entries = whereNode.fields.get("entries") || [];
+      for (let i = 0; i < entries.length - 1; i += 2) {
+        const fieldName = entries[i]?.kind === "keyword" ? entries[i].name : String(entries[i]);
+        const fieldVal = this.eval(entries[i + 1]);
+        query.where[fieldName] = fieldVal;
+      }
+    }
+    this.context.queries = this.context.queries || /* @__PURE__ */ new Map();
+    this.context.queries.set(name, query);
+    return { status: "registered", query: name };
+  }
+  // Phase 11 v11: [MIGRATION name :version "001" :up (...) :down (...)]
+  handleMigrationBlock(block) {
+    const name = block.name;
+    const version = this.eval(block.fields.get("version")) || "001";
+    const upFn = this.eval(block.fields.get("up"));
+    const downFn = this.eval(block.fields.get("down"));
+    const migration = {
+      name,
+      version,
+      up: upFn,
+      down: downFn
+    };
+    this.context.migrations = this.context.migrations || /* @__PURE__ */ new Map();
+    this.context.migrations.set(name, migration);
+    return { status: "registered", migration: name };
+  }
+  // Phase 11 v11: [REPOSITORY name :model User :methods {...}]
+  handleRepositoryBlock(block) {
+    const name = block.name;
+    const modelName = this.eval(block.fields.get("model"));
+    const methodsNode = block.fields.get("methods");
+    const repository = {
+      name,
+      model: modelName,
+      methods: {}
+    };
+    if (methodsNode && methodsNode.kind === "block" && methodsNode.type === "Map") {
+      const entries = methodsNode.fields.get("entries") || [];
+      for (let i = 0; i < entries.length - 1; i += 2) {
+        const methodName = entries[i]?.kind === "keyword" ? entries[i].name : String(entries[i]);
+        const methodFn = this.eval(entries[i + 1]);
+        repository.methods[methodName] = methodFn;
+      }
+    }
+    this.context.repositories = this.context.repositories || /* @__PURE__ */ new Map();
+    this.context.repositories.set(name, repository);
+    return { status: "registered", repository: name };
+  }
+  // Phase 11 v11: [DATABASE name :type :postgresql :host "localhost"]
+  handleDatabaseBlock(block) {
+    const name = block.name;
+    const dbType = this.eval(block.fields.get("type")) || "postgresql";
+    const host = this.eval(block.fields.get("host")) || "localhost";
+    const port = this.eval(block.fields.get("port")) || 5432;
+    const database = this.eval(block.fields.get("name")) || "freelang_db";
+    const dbConfig = {
+      name,
+      type: dbType,
+      host,
+      port,
+      database
+    };
+    this.context.databases = this.context.databases || /* @__PURE__ */ new Map();
+    this.context.databases.set(name, dbConfig);
+    return { status: "registered", database: name };
+  }
+  // Phase 11 v11: [CACHE name :host "localhost" :port 6379 :ttl 3600]
+  handleCacheBlock(block) {
+    const name = block.name;
+    const host = this.eval(block.fields.get("host")) || "localhost";
+    const port = this.eval(block.fields.get("port")) || 6379;
+    const ttl = this.eval(block.fields.get("ttl")) || 3600;
+    const cacheConfig = {
+      name,
+      host,
+      port,
+      ttl
+    };
+    this.context.caches = this.context.caches || /* @__PURE__ */ new Map();
+    this.context.caches.set(name, cacheConfig);
+    return { status: "registered", cache: name };
+  }
+  // Phase 11 v11: [CACHED name :cache redis-main :key (...) :fn (...)]
+  handleCachedBlock(block) {
+    const name = block.name;
+    const cacheName = this.eval(block.fields.get("cache"));
+    const keyFn = this.eval(block.fields.get("key"));
+    const fn = this.eval(block.fields.get("fn"));
+    const ttl = this.eval(block.fields.get("ttl")) || 300;
+    const cached = {
+      name,
+      cache: cacheName,
+      key: keyFn,
+      fn,
+      ttl
+    };
+    this.context.cacheds = this.context.cacheds || /* @__PURE__ */ new Map();
+    this.context.cacheds.set(name, cached);
+    return { status: "registered", cached: name };
+  }
+  // Phase 11 v11: [KAFKA name :brokers [...] :client-id "app"]
+  handleKafkaBlock(block) {
+    const name = block.name;
+    const brokersNode = block.fields.get("brokers");
+    const brokers = Array.isArray(brokersNode) ? brokersNode.map((b) => this.eval(b)) : ["localhost:9092"];
+    const clientId = this.eval(block.fields.get("client-id")) || "freelang-app";
+    const kafkaConfig = {
+      name,
+      brokers,
+      clientId
+    };
+    this.context.kafkas = this.context.kafkas || /* @__PURE__ */ new Map();
+    this.context.kafkas.set(name, kafkaConfig);
+    return { status: "registered", kafka: name };
+  }
+  // Phase 11 v11: [PRODUCER name :kafka kafka-main :topic "events"]
+  handleProducerBlock(block) {
+    const name = block.name;
+    const kafkaName = this.eval(block.fields.get("kafka"));
+    const topic = this.eval(block.fields.get("topic")) || "events";
+    const producer = {
+      name,
+      kafka: kafkaName,
+      topic
+    };
+    this.context.producers = this.context.producers || /* @__PURE__ */ new Map();
+    this.context.producers.set(name, producer);
+    return { status: "registered", producer: name };
+  }
+  // Phase 11 v11: [CONSUMER name :kafka kafka-main :topic "events" :handler (...)]
+  handleConsumerBlock(block) {
+    const name = block.name;
+    const kafkaName = this.eval(block.fields.get("kafka"));
+    const topic = this.eval(block.fields.get("topic")) || "events";
+    const groupId = this.eval(block.fields.get("group")) || "default";
+    const handler = this.eval(block.fields.get("handler"));
+    const consumer = {
+      name,
+      kafka: kafkaName,
+      topic,
+      groupId,
+      handler
+    };
+    this.context.consumers = this.context.consumers || /* @__PURE__ */ new Map();
+    this.context.consumers.set(name, consumer);
+    return { status: "registered", consumer: name };
+  }
+  // Phase 11 v11: [QUEUE name :rabbitmq rabbit-main :exchange "app" :handler (...)]
+  handleQueueBlock(block) {
+    const name = block.name;
+    const rabbitName = this.eval(block.fields.get("rabbitmq"));
+    const exchange = this.eval(block.fields.get("exchange")) || "app";
+    const routingKey = this.eval(block.fields.get("routing-key")) || "";
+    const handler = this.eval(block.fields.get("handler"));
+    const queue = {
+      name,
+      rabbitmq: rabbitName,
+      exchange,
+      routingKey,
+      handler
+    };
+    this.context.queues = this.context.queues || /* @__PURE__ */ new Map();
+    this.context.queues.set(name, queue);
+    return { status: "registered", queue: name };
+  }
+  // Phase 11 v11: [RABBITMQ name :url "amqp://localhost"]
+  handleRabbitMQBlock(block) {
+    const name = block.name;
+    const url2 = this.eval(block.fields.get("url")) || "amqp://localhost:5672";
+    const rabbitConfig = {
+      name,
+      url: url2
+    };
+    this.context.rabbitmqs = this.context.rabbitmqs || /* @__PURE__ */ new Map();
+    this.context.rabbitmqs.set(name, rabbitConfig);
+    return { status: "registered", rabbitmq: name };
+  }
+  // Phase 11 v11: [JWT name :secret "secret" :expires-in "7d"]
+  handleJWTBlock(block) {
+    const name = block.name;
+    const secret = this.eval(block.fields.get("secret")) || "change-me";
+    const expiresIn = this.eval(block.fields.get("expires-in")) || "7d";
+    const algorithm = this.eval(block.fields.get("algorithm")) || "HS256";
+    const jwtConfig = {
+      name,
+      secret,
+      expiresIn,
+      algorithm
+    };
+    this.context.jwts = this.context.jwts || /* @__PURE__ */ new Map();
+    this.context.jwts.set(name, jwtConfig);
+    return { status: "registered", jwt: name };
+  }
+  // Phase 11 v11: [OAUTH name :provider "google" :client-id "..."]
+  handleOAuthBlock(block) {
+    const name = block.name;
+    const provider = this.eval(block.fields.get("provider")) || "google";
+    const clientId = this.eval(block.fields.get("client-id")) || "";
+    const clientSecret = this.eval(block.fields.get("client-secret")) || "";
+    const callbackUrl = this.eval(block.fields.get("callback-url")) || "/auth/callback";
+    const scope = this.eval(block.fields.get("scope")) || ["email", "profile"];
+    const onSuccess = this.eval(block.fields.get("on-success"));
+    const oauthConfig = {
+      name,
+      provider,
+      clientId,
+      clientSecret,
+      callbackUrl,
+      scope,
+      onSuccess
+    };
+    this.context.oauths = this.context.oauths || /* @__PURE__ */ new Map();
+    this.context.oauths.set(name, oauthConfig);
+    return { status: "registered", oauth: name };
+  }
+  // Phase 11 v11: [DOCKERFILE name :base "node:20" :workdir "/app" ...]
+  handleDockerfileBlock(block) {
+    const name = block.name;
+    const base = this.eval(block.fields.get("base")) || "node:20-alpine";
+    const workdir = this.eval(block.fields.get("workdir")) || "/app";
+    const expose = this.eval(block.fields.get("expose")) || 3e3;
+    const cmd2 = this.eval(block.fields.get("cmd")) || "npm start";
+    const dockerfile = {
+      name,
+      base,
+      workdir,
+      expose,
+      cmd: cmd2
+    };
+    this.context.dockerfiles = this.context.dockerfiles || /* @__PURE__ */ new Map();
+    this.context.dockerfiles.set(name, dockerfile);
+    return { status: "registered", dockerfile: name };
+  }
+  // Phase 11 v11: [DOCKER-COMPOSE name :services {...} :volumes {...}]
+  handleDockerComposeBlock(block) {
+    const name = block.name;
+    const servicesNode = block.fields.get("services");
+    const volumesNode = block.fields.get("volumes");
+    const compose = {
+      name,
+      services: {},
+      volumes: {}
+    };
+    if (servicesNode && servicesNode.kind === "block" && servicesNode.type === "Map") {
+      const entries = servicesNode.fields.get("entries") || [];
+      for (let i = 0; i < entries.length - 1; i += 2) {
+        const serviceName = entries[i]?.kind === "keyword" ? entries[i].name : String(entries[i]);
+        const serviceConfig = this.eval(entries[i + 1]);
+        compose.services[serviceName] = serviceConfig;
+      }
+    }
+    this.context.composes = this.context.composes || /* @__PURE__ */ new Map();
+    this.context.composes.set(name, compose);
+    return { status: "registered", "docker-compose": name };
+  }
+  // Phase 11 v11: [K8S-DEPLOYMENT name :replicas 3 :image "..."]
+  handleK8sDeploymentBlock(block) {
+    const name = block.name;
+    const replicas = this.eval(block.fields.get("replicas")) || 1;
+    const image = this.eval(block.fields.get("image")) || "app:latest";
+    const namespace = this.eval(block.fields.get("namespace")) || "default";
+    const deployment = {
+      name,
+      replicas,
+      image,
+      namespace
+    };
+    this.context.k8sDeployments = this.context.k8sDeployments || /* @__PURE__ */ new Map();
+    this.context.k8sDeployments.set(name, deployment);
+    return { status: "registered", "k8s-deployment": name };
+  }
+  // Phase 11 v11: [K8S-SERVICE name :selector {:app "name"} :ports [...]]
+  handleK8sServiceBlock(block) {
+    const name = block.name;
+    const selectorNode = block.fields.get("selector");
+    const portsNode = block.fields.get("ports");
+    const type = this.eval(block.fields.get("type")) || "ClusterIP";
+    const service = {
+      name,
+      selector: {},
+      ports: [],
+      type
+    };
+    if (selectorNode && selectorNode.kind === "block" && selectorNode.type === "Map") {
+      const entries = selectorNode.fields.get("entries") || [];
+      for (let i = 0; i < entries.length - 1; i += 2) {
+        const key = entries[i]?.kind === "keyword" ? entries[i].name : String(entries[i]);
+        const val = this.eval(entries[i + 1]);
+        service.selector[key] = val;
+      }
+    }
+    this.context.k8sServices = this.context.k8sServices || /* @__PURE__ */ new Map();
+    this.context.k8sServices.set(name, service);
+    return { status: "registered", "k8s-service": name };
+  }
+  // Phase 11 v11: [K8S-INGRESS name :rules [...]]
+  handleK8sIngressBlock(block) {
+    const name = block.name;
+    const rulesNode = block.fields.get("rules");
+    const annotations = this.eval(block.fields.get("annotations")) || {};
+    const ingress = {
+      name,
+      rules: [],
+      annotations
+    };
+    this.context.k8sIngresses = this.context.k8sIngresses || /* @__PURE__ */ new Map();
+    this.context.k8sIngresses.set(name, ingress);
+    return { status: "registered", "k8s-ingress": name };
+  }
+  // Phase 11 v11: AWS cloud blocks (AWS, AWS-S3, AWS-LAMBDA, AWS-RDS, AWS-SQS)
+  handleAwsBlock(block) {
+    const name = block.name;
+    const blockType = block.type;
+    const region = this.eval(block.fields.get("region")) || "ap-northeast-2";
+    const endpoint = this.eval(block.fields.get("endpoint")) || "";
+    const awsConfig = {
+      name,
+      type: blockType,
+      region,
+      endpoint
+    };
+    this.context.aws = this.context.aws || /* @__PURE__ */ new Map();
+    this.context.aws.set(name, awsConfig);
+    return { status: "registered", aws: name };
+  }
+  // Phase 11 v11: GCP cloud blocks (GCP, GCP-CLOUD-RUN, GCP-BIGQUERY)
+  handleGcpBlock(block) {
+    const name = block.name;
+    const blockType = block.type;
+    const projectId = this.eval(block.fields.get("project-id")) || "project";
+    const region = this.eval(block.fields.get("region")) || "asia-northeast3";
+    const gcpConfig = {
+      name,
+      type: blockType,
+      projectId,
+      region
+    };
+    this.context.gcp = this.context.gcp || /* @__PURE__ */ new Map();
+    this.context.gcp.set(name, gcpConfig);
+    return { status: "registered", gcp: name };
+  }
+  // Phase 11 v11: Azure cloud blocks (AZURE, AZURE-FUNCTION, AZURE-COSMOS)
+  handleAzureBlock(block) {
+    const name = block.name;
+    const blockType = block.type;
+    const subscriptionId = this.eval(block.fields.get("subscription-id")) || "";
+    const resourceGroup = this.eval(block.fields.get("resource-group")) || "default";
+    const azureConfig = {
+      name,
+      type: blockType,
+      subscriptionId,
+      resourceGroup
+    };
+    this.context.azure = this.context.azure || /* @__PURE__ */ new Map();
+    this.context.azure.set(name, azureConfig);
+    return { status: "registered", azure: name };
   }
   // Phase 97: [TOOL name :desc "..." :input {x :number y :number} :output :number :body (+ $x $y)]
   handleToolBlock(block) {
@@ -28591,6 +26142,7 @@ var Interpreter = class {
       throw new Error(result.error || `Tool failed: ${name}`);
     })();
   }
+  serverConfig = null;
   handleServerBlock(block) {
     const port = Number(this.getFieldValue(block, "port") || 3009);
     const host = String(this.getFieldValue(block, "host") || "0.0.0.0");
@@ -28598,7 +26150,7 @@ var Interpreter = class {
   }
   handleRouteBlock(block) {
     const method = this.getFieldValue(block, "method", "GET");
-    const path10 = this.getFieldValue(block, "path", "/");
+    const path13 = this.getFieldValue(block, "path", "/");
     const handler = block.fields.get("handler");
     if (!handler) {
       throw new Error(`[ROUTE ${block.name}] Missing :handler`);
@@ -28606,7 +26158,7 @@ var Interpreter = class {
     this.context.routes.set(block.name, {
       name: block.name,
       method: method.toLowerCase(),
-      path: path10,
+      path: path13,
       handler
     });
   }
@@ -28722,18 +26274,28 @@ var Interpreter = class {
         if (lit.value === "true") return true;
         if (lit.value === "false") return false;
         if (lit.value === "null") return null;
-        const varName = "$" + lit.value;
+        const bareName = lit.value;
+        const varName = "$" + bareName;
         if (this.context.variables.has(varName)) {
           return this.context.variables.get(varName);
+        }
+        if (this.context.variables.has(bareName)) {
+          return this.context.variables.get(bareName);
         }
       }
       return lit.value;
     }
     if (node.kind === "variable") {
       let varName = node.name;
+      const line = node.line;
+      const fileHint = this.currentFilePath ? this.currentFilePath.replace(/^.*\//, "") : "";
+      const locSuffix = line ? ` (${fileHint ? fileHint + ":" : "at line "}${line})` : "";
       if (varName.includes(".")) {
         const parts = varName.split(".");
         let obj = this.context.variables.has("$" + parts[0]) ? this.context.variables.get("$" + parts[0]) : this.context.variables.get(parts[0]);
+        if (obj === void 0 && !this.context.variables.has("$" + parts[0]) && !this.context.variables.has(parts[0])) {
+          throw new Error(`Undefined variable: '$${parts[0]}' (accessed via '${varName}')${locSuffix}`);
+        }
         for (let p = 1; p < parts.length; p++) {
           if (obj === null || obj === void 0) return null;
           obj = typeof obj === "object" ? obj[parts[p]] : null;
@@ -28743,7 +26305,10 @@ var Interpreter = class {
       if (this.context.variables.has("$" + varName)) {
         return this.context.variables.get("$" + varName);
       }
-      return this.context.variables.get(varName);
+      if (this.context.variables.has(varName)) {
+        return this.context.variables.get(varName);
+      }
+      throw new Error(`Undefined variable: '$${varName}'${locSuffix}`);
     }
     if (node.kind === "keyword") {
       return node.name;
@@ -28813,7 +26378,7 @@ var Interpreter = class {
       }
     }
     const AI_OPS = /* @__PURE__ */ new Set(["search", "fetch", "learn", "recall", "remember", "forget", "observe", "analyze", "decide", "act", "verify", "await"]);
-    const SPECIAL_OPS = /* @__PURE__ */ new Set(["fn", "async", "set!", "define", "func-ref", "call", "compose", "pipe", "->", "->>", "|>", "let", "set", "if", "cond", "do", "begin", "progn", "loop", "recur", "while", "and", "or", "defmacro", "macroexpand", "defstruct", "defprotocol", "impl", "parallel", "race", "with-timeout", "fl-try"]);
+    const SPECIAL_OPS = /* @__PURE__ */ new Set(["fn", "defn", "async", "set!", "define", "func-ref", "call", "compose", "pipe", "->", "->>", "|>", "let", "set", "if", "cond", "do", "begin", "progn", "loop", "recur", "while", "and", "or", "defmacro", "macroexpand", "defstruct", "defprotocol", "impl", "parallel", "race", "with-timeout", "fl-try"]);
     if (AI_OPS.has(op)) return evalAiBlock(this, op, expr);
     if (SPECIAL_OPS.has(op)) return evalSpecialForm(this, op, expr);
     if (op === "REFLECT") {
@@ -29270,22 +26835,6 @@ var Interpreter = class {
     this.logger.info("Interpreter cleanup completed");
   }
 };
-var globalInterpreterInstance = null;
-function interpret(blocks, logger) {
-  const interpreter = new Interpreter(logger);
-  globalInterpreterInstance = interpreter;
-  if (!process.listeners("exit").some((l) => l.name === "cleanupInterpreter")) {
-    const cleanupInterpreter = function() {
-      if (globalInterpreterInstance) {
-        globalInterpreterInstance.destroy();
-        globalInterpreterInstance = null;
-      }
-    };
-    Object.defineProperty(cleanupInterpreter, "name", { value: "cleanupInterpreter" });
-    process.on("exit", cleanupInterpreter);
-  }
-  return interpreter.interpret(blocks);
-}
 
 // src/formatter.ts
 init_lexer();
@@ -29311,11 +26860,9 @@ function extractComments(src) {
   return result;
 }
 var FLFormatter = class {
-  constructor() {
-    this.indentStr = "  ";
-    // 2칸
-    this.maxWidth = 80;
-  }
+  indentStr = "  ";
+  // 2칸
+  maxWidth = 80;
   /** 소스 코드를 정형화된 문자열로 변환 */
   format(src) {
     const trimmed = src.trim();
@@ -29527,6 +27074,21 @@ ${cases.join("\n")})`;
         return this.formatNodeArray(items, depth);
       }
       return "[]";
+    }
+    if (node.type === "Map") {
+      const parts = [];
+      for (const [key, val] of node.fields) {
+        const formattedVal = Array.isArray(val) ? this.formatNodeArray(val, depth + 1) : this.formatNode(val, depth + 1);
+        parts.push(`:${key} ${formattedVal}`);
+      }
+      if (parts.length === 0) return "{}";
+      const inline2 = `{${parts.join(" ")}}`;
+      const limit2 = this.maxWidth - depth * 2;
+      if (inline2.length <= limit2) return inline2;
+      const innerIndent2 = this.ind(depth + 1);
+      return `{
+${parts.map((p) => innerIndent2 + p).join("\n")}
+${this.ind(depth)}}`;
     }
     const innerIndent = this.ind(depth + 1);
     const lines = [];
@@ -29789,9 +27351,7 @@ function createDebounce(ms) {
   };
 }
 var FileWatcher = class {
-  constructor() {
-    this.watchers = [];
-  }
+  watchers = [];
   /**
    * 단일 파일 감시
    * @returns stop 함수
@@ -29802,42 +27362,51 @@ var FileWatcher = class {
     const onReload = opts?.onReload;
     const onError = opts?.onError;
     const debounced = createDebounce(debounceMs);
-    let watcher = null;
-    try {
-      watcher = fs10.watch(file, (_event) => {
-        debounced(() => {
-          const basename5 = path8.basename(file);
-          if (clearConsole) {
-            process.stdout.write("\x1B[2J\x1B[0f");
-          }
-          console.log(`\x1B[36m[RELOAD]\x1B[0m ${basename5} changed`);
-          if (onReload) {
-            try {
-              onReload(file);
-            } catch (err4) {
-              if (onError) {
-                onError(file, err4 instanceof Error ? err4 : new Error(String(err4)));
-              } else {
-                console.error(`\x1B[31m[ERROR]\x1B[0m ${basename5}: ${err4.message ?? err4}`);
-              }
+    const basename6 = path8.basename(file);
+    const handleChange = () => {
+      debounced(() => {
+        if (clearConsole) {
+          process.stdout.write("\x1B[2J\x1B[0f");
+        }
+        console.log(`\x1B[36m[RELOAD]\x1B[0m ${basename6} changed`);
+        if (onReload) {
+          try {
+            onReload(file);
+          } catch (err4) {
+            if (onError) {
+              onError(file, err4 instanceof Error ? err4 : new Error(String(err4)));
+            } else {
+              console.error(`\x1B[31m[ERROR]\x1B[0m ${basename6}: ${err4.message ?? err4}`);
             }
           }
-        });
+        }
       });
-      this.watchers.push(watcher);
-    } catch (_err) {
+    };
+    let lastMtime = 0;
+    let lastSize = -1;
+    try {
+      const st = fs10.statSync(file);
+      lastMtime = st.mtimeMs;
+      lastSize = st.size;
+    } catch (_e) {
     }
+    const interval = setInterval(() => {
+      try {
+        const st = fs10.statSync(file);
+        if (st.mtimeMs !== lastMtime || st.size !== lastSize) {
+          lastMtime = st.mtimeMs;
+          lastSize = st.size;
+          handleChange();
+        }
+      } catch (_e) {
+      }
+    }, 500);
+    interval.unref?.();
     let stopped = false;
     return () => {
-      if (!stopped && watcher) {
-        stopped = true;
-        try {
-          watcher.close();
-        } catch (_e) {
-        }
-        const idx = this.watchers.indexOf(watcher);
-        if (idx !== -1) this.watchers.splice(idx, 1);
-      }
+      if (stopped) return;
+      stopped = true;
+      clearInterval(interval);
     };
   }
   /**
@@ -30196,9 +27765,9 @@ function toAnchor(name) {
 var fs11 = __toESM(require("fs"));
 init_linter();
 var CIPipeline = class {
+  steps = [];
+  failFast = true;
   constructor(opts = {}) {
-    this.steps = [];
-    this.failFast = true;
     if (opts.failFast !== void 0) {
       this.failFast = opts.failFast;
     }
@@ -30358,9 +27927,1002 @@ function createDefaultPipeline(files, opts = {}) {
   return pipeline;
 }
 
+// src/web/app-router.ts
+var fs12 = __toESM(require("fs"));
+var path9 = __toESM(require("path"));
+var AppRouter = class {
+  appDir;
+  routes = [];
+  layoutChain = {};
+  constructor(appDir = "app") {
+    this.appDir = appDir;
+    this.scan();
+  }
+  /**
+   * 파일시스템 스캔 시작
+   */
+  scan() {
+    if (!fs12.existsSync(this.appDir)) {
+      console.warn(`\u26A0\uFE0F  App directory not found: ${this.appDir}`);
+      return;
+    }
+    this.scanDirectory(this.appDir, "");
+    this.buildLayoutChain();
+  }
+  /**
+   * 재귀적으로 디렉토리 스캔하여 page.fl / layout.fl 찾기
+   */
+  scanDirectory(dir, currentPath = "") {
+    try {
+      const entries = fs12.readdirSync(dir, { withFileTypes: true });
+      for (const entry of entries) {
+        const fullPath = path9.join(dir, entry.name);
+        const nextPath = currentPath === "" ? "/" + entry.name : currentPath + "/" + entry.name;
+        if (entry.isDirectory()) {
+          const isRouteGroup = entry.name.startsWith("(") && entry.name.endsWith(")");
+          const pathForChild = isRouteGroup ? currentPath : nextPath;
+          this.scanDirectory(fullPath, pathForChild);
+        } else if (entry.name === "page.fl") {
+          const routePath = currentPath === "" ? "/" : currentPath;
+          this.registerRoute(routePath, fullPath);
+        } else if (entry.name === "layout.fl") {
+          const layoutPath = currentPath === "" ? "/" : currentPath;
+          if (!this.layoutChain[layoutPath]) {
+            this.layoutChain[layoutPath] = [];
+          }
+          this.layoutChain[layoutPath].push(fullPath);
+        }
+      }
+    } catch (err4) {
+      console.error(`Error scanning directory ${dir}:`, err4.message);
+    }
+  }
+  /**
+   * 라우트 등록
+   */
+  registerRoute(routePath, filePath) {
+    const pattern = this.buildPattern(routePath);
+    const params = this.extractParams(routePath);
+    const isDynamic = routePath.includes("[");
+    const route = {
+      path: routePath,
+      pattern,
+      filePath,
+      params,
+      isDynamic,
+      layouts: this.getLayoutsForPath(routePath)
+    };
+    this.routes.push(route);
+    console.log(
+      `  \u2713 Route: ${routePath.padEnd(30)} \u2192 ${filePath}`
+    );
+  }
+  /**
+   * [id] 문법을 정규표현식으로 변환
+   * /users/[id] → /^\/users\/([^/]+)$/
+   */
+  buildPattern(routePath) {
+    const escaped = routePath.split("/").map((segment) => {
+      if (segment.startsWith("[") && segment.endsWith("]")) {
+        return "([^/]+)";
+      }
+      return segment.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }).join("\\/");
+    return new RegExp(`^${escaped}$`);
+  }
+  /**
+   * 라우트에서 파라미터 이름 추출
+   * /users/[id] → ['id']
+   */
+  extractParams(routePath) {
+    const matches = routePath.match(/\[([^\]]+)\]/g);
+    return matches ? matches.map((m) => m.slice(1, -1)) : [];
+  }
+  /**
+   * 라우트에 대한 레이아웃 체인 구성 (루트 → 부모 → 현재)
+   */
+  getLayoutsForPath(routePath) {
+    const layouts = [];
+    const segments = routePath.split("/").filter(Boolean);
+    if (this.layoutChain["/"] || this.layoutChain[""]) {
+      layouts.push(...this.layoutChain["/"] || this.layoutChain[""] || []);
+    }
+    let currentPath = "";
+    for (const segment of segments) {
+      currentPath += "/" + segment;
+      if (this.layoutChain[currentPath]) {
+        layouts.push(...this.layoutChain[currentPath]);
+      }
+    }
+    return layouts;
+  }
+  /**
+   * 레이아웃 체인 정렬 (깊이 기반)
+   */
+  buildLayoutChain() {
+  }
+  /**
+   * URL 경로와 매칭 및 파라미터 추출
+   */
+  match(pathname) {
+    for (const route of this.routes) {
+      const match = pathname.match(route.pattern);
+      if (match) {
+        const params = {};
+        route.params.forEach((param, index) => {
+          params[param] = match[index + 1];
+        });
+        return { route, params };
+      }
+    }
+    return null;
+  }
+  /**
+   * 등록된 모든 라우트 반환 (디버깅용)
+   */
+  getRoutes() {
+    return this.routes;
+  }
+  /**
+   * 특정 경로에 대한 레이아웃 체인 조회
+   */
+  getLayoutsForRoute(routePath) {
+    return this.layoutChain[routePath] || [];
+  }
+};
+
+// src/web/fl-executor.ts
+var fs13 = __toESM(require("fs"));
+init_lexer();
+init_parser();
+var FLExecutor = class {
+  interpreter;
+  cache = /* @__PURE__ */ new Map();
+  cacheTimeout = 5 * 60 * 1e3;
+  // 5분
+  constructor(interpreter) {
+    this.interpreter = interpreter;
+  }
+  /**
+   * .fl 파일 읽기 및 파싱 (캐싱 적용)
+   */
+  parseFile(filePath) {
+    const now = Date.now();
+    const cached = this.cache.get(filePath);
+    if (cached && now - cached.timestamp < this.cacheTimeout) {
+      return cached.ast;
+    }
+    const code = fs13.readFileSync(filePath, "utf-8");
+    const tokens = lex(code);
+    const ast = parse(tokens);
+    this.cache.set(filePath, { ast, timestamp: now });
+    return ast;
+  }
+  /**
+   * 인메모리 데이터 스토어 초기화
+   */
+  initializeDataStore() {
+    const ctx = this.interpreter.context;
+    if (!ctx.__db) {
+      ctx.__db = {
+        users: /* @__PURE__ */ new Map(),
+        projects: /* @__PURE__ */ new Map(),
+        todos: /* @__PURE__ */ new Map(),
+        sessions: /* @__PURE__ */ new Map(),
+        messages: /* @__PURE__ */ new Map(),
+        boards: /* @__PURE__ */ new Map(),
+        documents: [],
+        boardMembers: /* @__PURE__ */ new Map(),
+        _nextId: { users: 1, projects: 1, todos: 1, messages: 1, boards: 1 }
+      };
+    }
+  }
+  /**
+   * 페이지 컴포넌트 실행
+   * 반환 값: { html, json, statusCode 등 }
+   */
+  async executePage(filePath, context) {
+    try {
+      if (!fs13.existsSync(filePath)) {
+        return {
+          success: false,
+          status: 404,
+          error: `Page not found: ${filePath}`
+        };
+      }
+      const astList = this.parseFile(filePath);
+      const flRequest = this.createFlRequest(context);
+      this.initializeDataStore();
+      const ctx = this.interpreter.context;
+      const db = ctx.__db;
+      ctx.__params = context.params || {};
+      ctx.__body = context.body || {};
+      ctx.__method = context.method || "GET";
+      ctx.__headers = context.headers || {};
+      ctx.__query = context.query || {};
+      ctx.__db_users = db.users;
+      ctx.__db_projects = db.projects;
+      ctx.__db_todos = db.todos;
+      ctx.__db_sessions = db.sessions;
+      ctx.__db_messages = db.messages;
+      ctx.__db_boards = db.boards;
+      ctx.__db_members = db.boardMembers;
+      this.injectJWTFunctions();
+      this.injectAuthHelpers();
+      this.injectDBHelpers();
+      const execContext = this.interpreter.interpret(astList);
+      const result = execContext.lastValue;
+      return this.processResult(result);
+    } catch (err4) {
+      return {
+        success: false,
+        status: 500,
+        error: err4.message,
+        stack: err4.stack
+      };
+    }
+  }
+  /**
+   * API 라우트 실행 (route.fl)
+   */
+  async executeRoute(filePath, context) {
+    try {
+      if (!fs13.existsSync(filePath)) {
+        return {
+          success: false,
+          status: 404,
+          error: `Route not found: ${filePath}`
+        };
+      }
+      const astList = this.parseFile(filePath);
+      const flRequest = this.createFlRequest(context);
+      this.interpreter.globals = this.interpreter.globals || {};
+      this.interpreter.globals.__request = flRequest;
+      this.interpreter.globals.__params = context.params || {};
+      let result = null;
+      for (const ast of astList) {
+        result = this.interpreter.eval(ast);
+      }
+      return this.processResult(result);
+    } catch (err4) {
+      return {
+        success: false,
+        status: 500,
+        error: err4.message,
+        stack: err4.stack
+      };
+    }
+  }
+  /**
+   * 실행 컨텍스트를 v9 요청 객체로 변환
+   */
+  createFlRequest(context) {
+    return {
+      __fl_request: true,
+      method: context.req?.method || "GET",
+      path: context.req?.path || "/",
+      query: context.query || {},
+      params: context.params || {},
+      headers: context.headers || {},
+      body: context.body || "",
+      timestamp: Date.now()
+    };
+  }
+  /**
+   * 인터프리터 결과를 HTTP 응답으로 변환
+   */
+  processResult(result) {
+    if (result && typeof result === "object") {
+      if (result.__fl_response === true) {
+        return {
+          success: true,
+          status: result.status || 200,
+          body: result.body,
+          contentType: result.contentType || "application/json"
+        };
+      }
+      return {
+        success: true,
+        status: 200,
+        body: result,
+        contentType: "application/json"
+      };
+    }
+    if (typeof result === "string") {
+      return {
+        success: true,
+        status: 200,
+        body: result,
+        contentType: result.includes("<") ? "text/html; charset=utf-8" : "text/plain"
+      };
+    }
+    return {
+      success: true,
+      status: 204,
+      body: "",
+      contentType: "text/plain"
+    };
+  }
+  /**
+   * 캐시 비우기
+   */
+  clearCache(filePath) {
+    if (filePath) {
+      this.cache.delete(filePath);
+    } else {
+      this.cache.clear();
+    }
+  }
+  /**
+   * 캐시 상태 조회
+   */
+  getCacheStats() {
+    return {
+      size: this.cache.size,
+      files: Array.from(this.cache.keys())
+    };
+  }
+  /**
+   * JWT 함수 주입 (간단한 구현)
+   */
+  injectJWTFunctions() {
+    const ctx = this.interpreter.context;
+    ctx["jwt-sign"] = (payload, secret = "default-secret") => {
+      const header = { alg: "HS256", typ: "JWT" };
+      const encodedHeader = Buffer.from(JSON.stringify(header)).toString("base64url");
+      const encodedPayload = Buffer.from(JSON.stringify(payload)).toString("base64url");
+      const signature = Buffer.from(
+        `${encodedHeader}.${encodedPayload}${secret}`
+      ).toString("base64url").substring(0, 20);
+      return `${encodedHeader}.${encodedPayload}.${signature}`;
+    };
+    ctx["jwt-verify"] = (token, secret = "default-secret") => {
+      try {
+        const parts = token.split(".");
+        if (parts.length !== 3) return null;
+        const payload = JSON.parse(
+          Buffer.from(parts[1], "base64url").toString()
+        );
+        return payload;
+      } catch (e) {
+        return null;
+      }
+    };
+  }
+  /**
+   * 인증 헬퍼 함수 주입
+   */
+  injectAuthHelpers() {
+    const ctx = this.interpreter.context;
+    ctx["auth-user"] = (authHeader) => {
+      if (!authHeader) return null;
+      const token = authHeader.replace("Bearer ", "");
+      const payload = ctx["jwt-verify"](token);
+      if (!payload) return null;
+      const db = ctx.__db;
+      if (db && db.users) {
+        const user = Array.from(db.users.values()).find(
+          (u) => u.id === payload.userId
+        );
+        return user || null;
+      }
+      return payload;
+    };
+  }
+  /**
+   * DB 헬퍼 함수 주입
+   */
+  injectDBHelpers() {
+    const ctx = this.interpreter.context;
+    ctx["create"] = (collection, data) => {
+      const db = ctx.__db;
+      const tableName = Object.keys(db).find(
+        (key) => db[key] === collection
+      );
+      let id = db._nextId[tableName] || 1;
+      db._nextId[tableName] = id + 1;
+      const item = { id, ...data, created_at: /* @__PURE__ */ new Date() };
+      collection.set(id, item);
+      return item;
+    };
+    ctx["get"] = (collection, id) => {
+      return collection.get(id);
+    };
+    ctx["list"] = (collection) => {
+      return Array.from(collection.values());
+    };
+    ctx["update"] = (collection, id, data) => {
+      const item = collection.get(id);
+      if (item) {
+        const updated = { ...item, ...data, updated_at: /* @__PURE__ */ new Date() };
+        collection.set(id, updated);
+        return updated;
+      }
+      return null;
+    };
+    ctx["delete"] = (collection, id) => {
+      return collection.delete(id);
+    };
+    ctx["get-member"] = (memberCollection, boardId, userId) => {
+      const key = `${boardId}:${userId}`;
+      return memberCollection.get(key);
+    };
+    ctx["add-member"] = (memberCollection, boardId, userId, role = "member") => {
+      const key = `${boardId}:${userId}`;
+      const member = { boardId, userId, role, joined_at: /* @__PURE__ */ new Date() };
+      memberCollection.set(key, member);
+      return member;
+    };
+    ctx["str-to-int"] = (str) => {
+      return parseInt(String(str), 10);
+    };
+    ctx["merge"] = (obj1, obj2) => {
+      return { ...obj1, ...obj2 };
+    };
+    ctx["count"] = (obj) => {
+      if (obj instanceof Map) return obj.size;
+      if (Array.isArray(obj)) return obj.length;
+      if (typeof obj === "object" && obj !== null) return Object.keys(obj).length;
+      return 0;
+    };
+  }
+};
+var fl_executor_default = FLExecutor;
+
+// src/web/page-renderer.ts
+var fs14 = __toESM(require("fs"));
+var path10 = __toESM(require("path"));
+var PageRenderer = class {
+  executor;
+  ssrCache = /* @__PURE__ */ new Map();
+  buildOutputDir = ".next";
+  constructor(executor, buildOutputDir) {
+    this.executor = executor;
+    if (buildOutputDir) {
+      this.buildOutputDir = buildOutputDir;
+    }
+  }
+  /**
+   * 페이지 렌더링 (모드별)
+   */
+  async render(context) {
+    switch (context.mode) {
+      case "ssr":
+        return this.renderSSR(context);
+      case "isr":
+        return this.renderISR(context);
+      case "ssg":
+        return this.renderSSG(context);
+      default:
+        throw new Error(`Unknown render mode: ${context.mode}`);
+    }
+  }
+  /**
+   * SSR: 매번 서버에서 렌더링
+   */
+  async renderSSR(context) {
+    const startTime = Date.now();
+    const result = await this.executor.executePage(context.filePath, {
+      req: { method: "GET", path: "/" },
+      params: context.params,
+      query: context.query,
+      headers: context.headers,
+      body: context.body
+    });
+    if (!result.success) {
+      throw new Error(`Failed to render page: ${result.error}`);
+    }
+    const html = typeof result.body === "string" ? result.body : JSON.stringify(result.body);
+    return {
+      html,
+      timestamp: Date.now(),
+      cached: false,
+      cacheAge: Date.now() - startTime
+    };
+  }
+  /**
+   * ISR: 캐시 된 페이지 반환, 백그라운드에서 재생성
+   */
+  async renderISR(context) {
+    const cacheKey = this.getCacheKey(context.filePath, context.params);
+    const revalidateAfter = context.revalidateAfter || 60;
+    const cached = this.ssrCache.get(cacheKey);
+    if (cached && Date.now() - cached.timestamp < revalidateAfter * 1e3) {
+      return {
+        html: cached.html,
+        timestamp: cached.timestamp,
+        cached: true,
+        cacheAge: Date.now() - cached.timestamp
+      };
+    }
+    const result = await this.renderSSR(context);
+    this.ssrCache.set(cacheKey, {
+      html: result.html,
+      timestamp: result.timestamp,
+      revalidate: revalidateAfter
+    });
+    return {
+      ...result,
+      cached: false
+    };
+  }
+  /**
+   * SSG: 빌드 시점에 정적 HTML 생성
+   */
+  async renderSSG(context) {
+    const cacheKey = this.getCacheKey(context.filePath, context.params);
+    const outputPath = path10.join(
+      this.buildOutputDir,
+      cacheKey.replace(/\//g, "_") + ".html"
+    );
+    if (fs14.existsSync(outputPath)) {
+      const html = fs14.readFileSync(outputPath, "utf-8");
+      const stat = fs14.statSync(outputPath);
+      return {
+        html,
+        timestamp: stat.mtime.getTime(),
+        cached: true,
+        cacheAge: Date.now() - stat.mtime.getTime()
+      };
+    }
+    const result = await this.renderSSR(context);
+    if (!fs14.existsSync(this.buildOutputDir)) {
+      fs14.mkdirSync(this.buildOutputDir, { recursive: true });
+    }
+    fs14.writeFileSync(outputPath, result.html, "utf-8");
+    return result;
+  }
+  /**
+   * 레이아웃 래핑 (root layout + page)
+   */
+  async renderWithLayout(pageHtml, layoutChain) {
+    let html = pageHtml;
+    for (const layoutPath of [...layoutChain].reverse()) {
+      const layoutResult = await this.executor.executePage(layoutPath, {
+        req: { method: "GET", path: "/" }
+      });
+      if (layoutResult.success && typeof layoutResult.body === "string") {
+        html = layoutResult.body.replace(
+          /(<Outlet\s*\/>|{{{.*?children.*?}}})/,
+          html
+        );
+      }
+    }
+    return html;
+  }
+  /**
+   * 캐시 키 생성
+   */
+  getCacheKey(filePath, params) {
+    let key = filePath;
+    if (params && Object.keys(params).length > 0) {
+      const paramStr = Object.entries(params).sort().map(([k, v]) => `${k}=${v}`).join("&");
+      key += `?${paramStr}`;
+    }
+    return key;
+  }
+  /**
+   * ISR 캐시 전체 비우기
+   */
+  invalidateISRCache() {
+    this.ssrCache.clear();
+  }
+  /**
+   * 특정 경로의 ISR 캐시 비우기
+   */
+  invalidateISRPath(filePath, params) {
+    const cacheKey = this.getCacheKey(filePath, params);
+    this.ssrCache.delete(cacheKey);
+  }
+  /**
+   * SSG 빌드 (모든 경로 정적 생성)
+   */
+  async buildSSG(routes) {
+    let count = 0;
+    for (const route of routes) {
+      const paramSets = route.params || [{}];
+      for (const params of paramSets) {
+        try {
+          await this.renderSSG({
+            filePath: route.filePath,
+            mode: "ssg",
+            params
+          });
+          count++;
+        } catch (err4) {
+          console.error(`Failed to build ${route.filePath}:`, err4.message);
+        }
+      }
+    }
+    return count;
+  }
+  /**
+   * 캐시 상태 조회
+   */
+  getCacheStats() {
+    return {
+      isrCacheSize: this.ssrCache.size,
+      isrCachedPaths: Array.from(this.ssrCache.keys())
+    };
+  }
+};
+var page_renderer_default = PageRenderer;
+
+// src/web/server.ts
+var http2 = __toESM(require("http"));
+var path11 = __toESM(require("path"));
+function generatePageHTML(route, params = {}) {
+  const title = route.filePath || "Page";
+  let content = `<h1>${title}</h1>`;
+  if (Object.keys(params).length > 0) {
+    content += "<p><strong>Route Parameters:</strong></p><ul>";
+    for (const [key, value] of Object.entries(params)) {
+      content += `<li>${key}: ${value}</li>`;
+    }
+    content += "</ul>";
+  }
+  return generateHTML(title, content);
+}
+function generateHTML(title, content) {
+  return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FreeLang v11 - ${title}</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .container {
+      background: white;
+      border-radius: 12px;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+      padding: 40px;
+      max-width: 600px;
+      width: 100%;
+    }
+    h1 { color: #667eea; margin-bottom: 20px; }
+    p { color: #666; margin-bottom: 15px; }
+    ul { margin-left: 20px; }
+    li { margin-bottom: 10px; }
+    a { color: #667eea; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    ${content}
+    <hr style="margin: 30px 0; border: none; border-top: 1px solid #eee;">
+    <p><small>Powered by FreeLang v11 App Router</small></p>
+    <p><a href="/">\u2190 Back to Home</a></p>
+  </div>
+</body>
+</html>`;
+}
+function generateIndexHTML() {
+  return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FreeLang v11</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .hero {
+      text-align: center;
+      color: white;
+      max-width: 800px;
+    }
+    h1 { font-size: 3em; margin-bottom: 10px; }
+    p { font-size: 1.2em; margin-bottom: 30px; opacity: 0.9; }
+    .features {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 20px;
+      margin: 40px 0;
+    }
+    .feature {
+      background: rgba(255,255,255,0.1);
+      backdrop-filter: blur(10px);
+      padding: 20px;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.2);
+    }
+    .feature h3 { margin-bottom: 10px; }
+    .links {
+      display: flex;
+      gap: 15px;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin-top: 30px;
+    }
+    a {
+      background: white;
+      color: #667eea;
+      padding: 12px 24px;
+      border-radius: 6px;
+      text-decoration: none;
+      font-weight: bold;
+      transition: all 0.2s;
+    }
+    a:hover { transform: translateY(-2px); box-shadow: 0 10px 20px rgba(0,0,0,0.2); }
+  </style>
+</head>
+<body>
+  <div class="hero">
+    <h1>\u{1F680} FreeLang v11</h1>
+    <p>AI-Native Language with App Router</p>
+
+    <div class="features">
+      <div class="feature">
+        <h3>\u{1F48E} Pure v11</h3>
+        <p>100% FreeLang v11</p>
+      </div>
+      <div class="feature">
+        <h3>\u26A1 Zero Deps</h3>
+        <p>No npm dependencies</p>
+      </div>
+      <div class="feature">
+        <h3>\u{1F3AF} App Router</h3>
+        <p>Filesystem-based routing</p>
+      </div>
+      <div class="feature">
+        <h3>\u{1F916} AGENT</h3>
+        <p>Native AI blocks</p>
+      </div>
+    </div>
+
+    <div class="links">
+      <a href="/demo">Demo</a>
+      <a href="/api/status">Status API</a>
+    </div>
+  </div>
+</body>
+</html>`;
+}
+var WebServer = class {
+  router;
+  executor = null;
+  renderer = null;
+  server = null;
+  config;
+  constructor(config = {}) {
+    this.config = {
+      appDir: config.appDir || "app",
+      port: config.port || 3e3,
+      renderMode: config.renderMode || "ssr"
+    };
+    this.router = new AppRouter(this.config.appDir);
+  }
+  /**
+   * 인터프리터 설정 (외부에서 주입)
+   */
+  setInterpreter(interpreter) {
+    this.executor = new fl_executor_default(interpreter);
+    this.renderer = new page_renderer_default(this.executor);
+  }
+  /**
+   * 서버 시작
+   */
+  async start() {
+    this.server = http2.createServer(async (req, res) => {
+      await this.handleRequest(req, res);
+    });
+    return new Promise((resolve7) => {
+      this.server.listen(this.config.port, () => {
+        const msg = `\u{1F680} FreeLang v11 Server running on port ${this.config.port}`;
+        console.log("");
+        console.log("\u2554\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2557");
+        console.log("\u2551   \u{1F680} FreeLang v11 Server Started          \u2551");
+        console.log("\u255A\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u255D");
+        console.log("");
+        console.log(`\u{1F4CD} Server: http://localhost:${this.config.port}`);
+        console.log("");
+        console.log("\u{1F517} Routes:");
+        console.log(`   http://localhost:${this.config.port}          - Home`);
+        console.log(`   http://localhost:${this.config.port}/demo      - Demo`);
+        console.log(`   http://localhost:${this.config.port}/api/status - Status API`);
+        console.log("");
+        console.log("\u{1F4C2} App Router Routes:");
+        this.router.getRoutes().forEach((route) => {
+          console.log(
+            `   http://localhost:${this.config.port}${route.path} - ${path11.basename(
+              path11.dirname(route.filePath)
+            )}`
+          );
+        });
+        console.log("");
+        console.log("\u{1F4A1} Framework: 100% Pure v11, Zero npm dependencies");
+        console.log("\u2728 Press Ctrl+C to stop the server");
+        console.log("");
+        resolve7(msg);
+      });
+    });
+  }
+  /**
+   * 서버 중지
+   */
+  stop() {
+    if (this.server) {
+      this.server.close();
+      this.server = null;
+    }
+  }
+  /**
+   * HTTP 요청 처리
+   */
+  async handleRequest(req, res) {
+    const urlPath = (req.url || "/").split("?")[0];
+    const query = this.parseQuery(req.url || "/");
+    let body = {};
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      try {
+        const chunks = [];
+        for await (const chunk of req) {
+          chunks.push(chunk);
+        }
+        const bodyStr = Buffer.concat(chunks).toString("utf-8");
+        if (bodyStr && req.headers["content-type"]?.includes("application/json")) {
+          body = JSON.parse(bodyStr);
+        }
+      } catch (e) {
+      }
+    }
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader(
+      "Access-Control-Allow-Methods",
+      "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+    );
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+    if (req.method === "OPTIONS") {
+      res.writeHead(200);
+      res.end();
+      return;
+    }
+    const match = this.router.match(urlPath);
+    if (match) {
+      if (this.executor) {
+        try {
+          const isApiPath = urlPath.startsWith("/api/");
+          const result = await this.executor.executePage(match.route.filePath, {
+            req: { method: req.method, path: urlPath, headers: req.headers },
+            params: match.params,
+            query,
+            body,
+            method: req.method,
+            isApiPath
+          });
+          if (isApiPath) {
+            res.setHeader("Content-Type", "application/json");
+            res.writeHead(result.status || 200);
+            if (typeof result.body === "string") {
+              res.end(result.body);
+            } else if (result.body !== null && typeof result.body === "object") {
+              res.end(JSON.stringify(result.body));
+            } else {
+              res.end(JSON.stringify({ success: result.success, body: result.body }));
+            }
+            return;
+          }
+          if (result.success && typeof result.body === "string") {
+            res.setHeader("Content-Type", result.contentType || "text/html; charset=utf-8");
+            res.writeHead(result.status || 200);
+            res.end(result.body);
+          } else {
+            res.setHeader("Content-Type", "text/html; charset=utf-8");
+            res.writeHead(result.status || 500);
+            res.end(result.error || "Internal Server Error");
+          }
+          return;
+        } catch (err4) {
+          const isApiPath = urlPath.startsWith("/api/");
+          if (isApiPath) {
+            res.setHeader("Content-Type", "application/json");
+            res.writeHead(500);
+            res.end(JSON.stringify({ error: err4.message }));
+          } else {
+            res.setHeader("Content-Type", "text/html; charset=utf-8");
+            res.writeHead(500);
+            res.end(generateHTML("Error", `<h1>Error</h1><p>${err4.message}</p>`));
+          }
+          return;
+        }
+      }
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.writeHead(200);
+      res.end(generatePageHTML(match.route, match.params));
+      return;
+    }
+    if (urlPath === "/demo") {
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.writeHead(200);
+      res.end(generateHTML("Demo", "<h1>Demo Page</h1><p>App Router demo</p>"));
+      return;
+    }
+    if (urlPath === "/api/status") {
+      res.setHeader("Content-Type", "application/json");
+      res.writeHead(200);
+      res.end(
+        JSON.stringify({
+          status: "ok",
+          framework: "FreeLang v11",
+          router: "App Router v1.0",
+          routes: this.router.getRoutes().length,
+          message: "\u{1F680} Pure v11 web framework with filesystem routing!"
+        })
+      );
+      return;
+    }
+    if (urlPath === "/" || urlPath === "") {
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.writeHead(200);
+      res.end(generateIndexHTML());
+      return;
+    }
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.writeHead(404);
+    res.end(
+      generateHTML(
+        "404",
+        `<h1>404 Not Found</h1><p>Route not found: ${urlPath}</p>`
+      )
+    );
+  }
+  /**
+   * URL 쿼리 파싱
+   */
+  parseQuery(url2) {
+    const queryStr = url2.split("?")[1];
+    if (!queryStr) return {};
+    const query = {};
+    for (const pair of queryStr.split("&")) {
+      const [key, value] = pair.split("=");
+      if (key) {
+        query[decodeURIComponent(key)] = decodeURIComponent(value || "");
+      }
+    }
+    return query;
+  }
+  /**
+   * 라우터 조회
+   */
+  getRouter() {
+    return this.router;
+  }
+  /**
+   * 렌더러 조회
+   */
+  getRenderer() {
+    return this.renderer;
+  }
+  /**
+   * 실행기 조회
+   */
+  getExecutor() {
+    return this.executor;
+  }
+};
+
 // src/cli.ts
 function formatError(err4, source, filePath) {
-  const fileName = filePath ? path9.basename(filePath) : "<stdin>";
+  const fileName = filePath ? path12.basename(filePath) : "<stdin>";
   const lines = [];
   if (err4 instanceof ParserError) {
     lines.push(`
@@ -30389,7 +28951,7 @@ function checkSource(source, filePath) {
   try {
     const tokens = lex(source);
     parse(tokens);
-    const fileName = filePath ? path9.basename(filePath) : "<stdin>";
+    const fileName = filePath ? path12.basename(filePath) : "<stdin>";
     console.log(`\x1B[32m\u2713\x1B[0m  ${fileName}  \uBB38\uBC95 \uC774\uC0C1 \uC5C6\uC74C`);
     return true;
   } catch (err4) {
@@ -30397,14 +28959,14 @@ function checkSource(source, filePath) {
     return false;
   }
 }
-function cmdRun(filePath, watch3, extraArgs = []) {
-  const absPath = path9.resolve(filePath);
-  if (!fs12.existsSync(absPath)) {
+function cmdRun(filePath, watch2, extraArgs = []) {
+  const absPath = path12.resolve(filePath);
+  if (!fs15.existsSync(absPath)) {
     console.error(`\x1B[31m\uC624\uB958\x1B[0m  \uD30C\uC77C\uC744 \uCC3E\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4: ${filePath}`);
     process.exit(1);
   }
   function execute() {
-    const source = fs12.readFileSync(absPath, "utf-8");
+    const source = fs15.readFileSync(absPath, "utf-8");
     let ctx;
     try {
       const tokens = lex(source);
@@ -30417,7 +28979,7 @@ function cmdRun(filePath, watch3, extraArgs = []) {
       ctx = interp.interpret(ast);
     } catch (err4) {
       console.error(formatError(err4, source, absPath));
-      if (!watch3) process.exit(1);
+      if (!watch2) process.exit(1);
       return;
     }
     const value = ctx?.lastValue;
@@ -30430,28 +28992,78 @@ function cmdRun(filePath, watch3, extraArgs = []) {
     }
   }
   execute();
-  if (watch3) {
-    console.log(`\x1B[2m  watching ${path9.basename(absPath)}...\x1B[0m`);
+  if (watch2) {
+    console.log(`\x1B[2m  watching ${path12.basename(absPath)}...\x1B[0m`);
+    let lastMtime = 0;
+    let lastSize = -1;
+    try {
+      const st = fs15.statSync(absPath);
+      lastMtime = st.mtimeMs;
+      lastSize = st.size;
+    } catch (_e) {
+    }
     let debounce = null;
-    fs12.watch(absPath, () => {
-      if (debounce) clearTimeout(debounce);
-      debounce = setTimeout(() => {
-        console.log(`
+    setInterval(() => {
+      try {
+        const st = fs15.statSync(absPath);
+        if (st.mtimeMs !== lastMtime || st.size !== lastSize) {
+          lastMtime = st.mtimeMs;
+          lastSize = st.size;
+          if (debounce) clearTimeout(debounce);
+          debounce = setTimeout(() => {
+            console.log(`
 \x1B[2m\u2500\u2500\u2500 \uBCC0\uACBD \uAC10\uC9C0, \uC7AC\uC2E4\uD589 \u2500\u2500\u2500\x1B[0m`);
-        execute();
-      }, 100);
-    });
+            execute();
+          }, 100);
+        }
+      } catch (_e) {
+      }
+    }, 500);
   }
 }
 function cmdCheck(filePath) {
-  const absPath = path9.resolve(filePath);
-  if (!fs12.existsSync(absPath)) {
+  const absPath = path12.resolve(filePath);
+  if (!fs15.existsSync(absPath)) {
     console.error(`\x1B[31m\uC624\uB958\x1B[0m  \uD30C\uC77C\uC744 \uCC3E\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4: ${filePath}`);
     process.exit(1);
   }
-  const source = fs12.readFileSync(absPath, "utf-8");
+  const source = fs15.readFileSync(absPath, "utf-8");
   const ok2 = checkSource(source, absPath);
   if (!ok2) process.exit(1);
+}
+function cmdCodegen(args2) {
+  const inputFile = args2.find((a) => !a.startsWith("-") && a.endsWith(".fl"));
+  const target = args2.includes("--target") ? args2[args2.indexOf("--target") + 1] : "all";
+  if (!inputFile) {
+    console.error(`\x1B[31m\uC624\uB958\x1B[0m  \uC785\uB825 \uD30C\uC77C\uC744 \uC9C0\uC815\uD558\uC138\uC694: codegen <file.fl>`);
+    process.exit(1);
+  }
+  const absInput = path12.resolve(inputFile);
+  if (!fs15.existsSync(absInput)) {
+    console.error(`\x1B[31m\uC624\uB958\x1B[0m  \uD30C\uC77C\uC744 \uCC3E\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4: ${inputFile}`);
+    process.exit(1);
+  }
+  try {
+    const source = fs15.readFileSync(absInput, "utf-8");
+    const tokens = lex(source);
+    const ast = parse(tokens);
+    const cg = new JSCodegen();
+    for (const node of ast) {
+      if (node.kind === "block") {
+        const blockType = node.type;
+        if (["SERVICE", "MODEL", "CONTROLLER"].includes(blockType)) {
+          if (target === "all" || target === "typescript" && blockType !== "MODEL" || target === "sql" && blockType === "MODEL") {
+            const code = cg.generate([node]);
+            console.log(code);
+            console.log("\n" + "\u2500".repeat(80) + "\n");
+          }
+        }
+      }
+    }
+  } catch (err4) {
+    console.error(`\x1B[31m\uC624\uB958\x1B[0m  ${formatError(err4, fs15.readFileSync(absInput, "utf-8"), absInput)}`);
+    process.exit(1);
+  }
 }
 function cmdCompile(args2) {
   const outputIdx = args2.indexOf("-o");
@@ -30463,13 +29075,13 @@ function cmdCompile(args2) {
     console.error(`\x1B[31m\uC624\uB958\x1B[0m  \uC785\uB825 \uD30C\uC77C\uC744 \uC9C0\uC815\uD558\uC138\uC694: compile <file.fl> [-o <out.js>]`);
     process.exit(1);
   }
-  const absInput = path9.resolve(inputFile);
-  if (!fs12.existsSync(absInput)) {
+  const absInput = path12.resolve(inputFile);
+  if (!fs15.existsSync(absInput)) {
     console.error(`\x1B[31m\uC624\uB958\x1B[0m  \uD30C\uC77C\uC744 \uCC3E\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4: ${inputFile}`);
     process.exit(1);
   }
   try {
-    const source = fs12.readFileSync(absInput, "utf-8");
+    const source = fs15.readFileSync(absInput, "utf-8");
     const tokens = lex(source);
     const ast = parse(tokens);
     const cg = new JSCodegen();
@@ -30480,31 +29092,53 @@ function cmdCompile(args2) {
       target: "node"
     });
     if (outputFile) {
-      const absOutput = path9.resolve(outputFile);
-      const dir = path9.dirname(absOutput);
-      if (dir !== "." && !fs12.existsSync(dir)) {
-        fs12.mkdirSync(dir, { recursive: true });
+      const absOutput = path12.resolve(outputFile);
+      const dir = path12.dirname(absOutput);
+      if (dir !== "." && !fs15.existsSync(dir)) {
+        fs15.mkdirSync(dir, { recursive: true });
       }
-      fs12.writeFileSync(absOutput, js, "utf-8");
-      console.log(`\x1B[32m\u2713\x1B[0m  \uCEF4\uD30C\uC77C \uC644\uB8CC  ${path9.basename(inputFile)} \u2192 ${outputFile}`);
+      fs15.writeFileSync(absOutput, js, "utf-8");
+      console.log(`\x1B[32m\u2713\x1B[0m  \uCEF4\uD30C\uC77C \uC644\uB8CC  ${path12.basename(inputFile)} \u2192 ${outputFile}`);
     } else {
       process.stdout.write(js);
     }
   } catch (err4) {
-    console.error(formatError(err4, fs12.readFileSync(absInput, "utf-8"), absInput));
+    console.error(formatError(err4, fs15.readFileSync(absInput, "utf-8"), absInput));
     process.exit(1);
   }
 }
 function cmdRepl() {
-  console.log(`FreeLang v9 REPL  (\x1B[2m:q \uC885\uB8CC  :help \uB3C4\uC6C0\uB9D0\x1B[0m)`);
+  console.log(`FreeLang v11 REPL  (\x1B[2m:q \uC885\uB8CC  :help \uB3C4\uC6C0\uB9D0  :reset \uC138\uC158 \uCD08\uAE30\uD654\x1B[0m)`);
   console.log(`\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500`);
+  const historyPath = (() => {
+    try {
+      const os2 = require("os");
+      const path13 = require("path");
+      return path13.join(os2.homedir(), ".fl_history");
+    } catch {
+      return null;
+    }
+  })();
+  let initialHistory = [];
+  if (historyPath) {
+    try {
+      const fs16 = require("fs");
+      if (fs16.existsSync(historyPath)) {
+        initialHistory = fs16.readFileSync(historyPath, "utf8").split("\n").filter((l) => l.trim()).slice(-500).reverse();
+      }
+    } catch {
+    }
+  }
   const rl = readline.createInterface({
     input: process.stdin,
     output: process.stdout,
     prompt: "\x1B[36mfl>\x1B[0m ",
-    terminal: true
+    terminal: true,
+    history: initialHistory,
+    historySize: 500
   });
   let buffer = "";
+  let sessionInterp = new Interpreter();
   function countBalance(s) {
     let balance = 0;
     let inStr = false;
@@ -30556,6 +29190,13 @@ function cmdRepl() {
       rl.prompt();
       return;
     }
+    if (trimmed === ":reset") {
+      buffer = "";
+      sessionInterp = new Interpreter();
+      console.log("  \uC138\uC158 \uCD08\uAE30\uD654\uB428 (\uBAA8\uB4E0 \uBCC0\uC218/\uD568\uC218 \uC81C\uAC70).");
+      rl.prompt();
+      return;
+    }
     if (trimmed.startsWith(";")) {
       rl.prompt();
       return;
@@ -30575,7 +29216,7 @@ function cmdRepl() {
     try {
       const tokens = lex(source);
       const ast = parse(tokens);
-      const ctx = interpret(ast);
+      const ctx = sessionInterp.interpret(ast);
       const val = ctx.lastValue;
       if (val !== null && val !== void 0) {
         if (typeof val === "object") {
@@ -30587,11 +29228,99 @@ function cmdRepl() {
     } catch (err4) {
       console.error(formatError(err4, source));
     }
+    if (historyPath && source) {
+      try {
+        const fs16 = require("fs");
+        fs16.appendFileSync(historyPath, source.replace(/\n/g, " ") + "\n");
+      } catch {
+      }
+    }
     rl.prompt();
   });
   rl.on("close", () => {
     process.exit(0);
   });
+}
+function cmdStdlibDoc(query) {
+  const fs16 = require("fs");
+  const path22 = require("path");
+  const candidates = [
+    path22.join(__dirname, "src"),
+    path22.join(__dirname, "..", "src"),
+    __dirname,
+    process.cwd(),
+    path22.join(process.cwd(), "src")
+  ];
+  let srcDir = "";
+  let tsFiles = [];
+  for (const d of candidates) {
+    try {
+      const entries2 = fs16.readdirSync(d).filter((f) => f.startsWith("stdlib-") && f.endsWith(".ts"));
+      if (entries2.length > 0) {
+        srcDir = d;
+        tsFiles = entries2.map((f) => path22.join(d, f));
+        break;
+      }
+    } catch {
+    }
+  }
+  const entries = [];
+  for (const file of tsFiles) {
+    const modName = path22.basename(file, ".ts").replace(/^stdlib-/, "");
+    const lines = fs16.readFileSync(file, "utf8").split("\n");
+    for (let i = 0; i < lines.length; i++) {
+      const cur = lines[i].trim();
+      const m = cur.match(/^\/\/\s*([a-z_][a-z0-9_\-!?]*)\s+(.*?)\s*->\s*(.+)$/i);
+      if (!m) continue;
+      const [, name, params, ret] = m;
+      const next = (lines[i + 1] || "").trim();
+      const defMatch = next.match(/^"([^"]+)"\s*:/);
+      if (!defMatch || defMatch[1] !== name) continue;
+      entries.push({ module: modName, name, params: params.trim(), ret: ret.trim() });
+    }
+  }
+  if (entries.length === 0) {
+    console.error(`\x1B[33mstdlib \uC18C\uC2A4\uB97C \uCC3E\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4\x1B[0m (${srcDir} \uD655\uC778)`);
+    process.exit(2);
+  }
+  const q = query.toLowerCase();
+  const exact = entries.filter((e) => e.name === query);
+  const partial = entries.filter((e) => e.name.toLowerCase().includes(q) && e.name !== query);
+  if (exact.length === 0 && partial.length === 0) {
+    console.error(`\x1B[33m\uCC3E\uC744 \uC218 \uC5C6\uC74C:\x1B[0m '${query}'`);
+    const near = entries.map((e) => ({ e, d: levenshtein3(e.name.toLowerCase(), q) })).filter((x) => x.d <= 3).sort((a, b) => a.d - b.d).slice(0, 5);
+    if (near.length > 0) {
+      console.error(`\x1B[2m\uBE44\uC2B7\uD55C \uC774\uB984:\x1B[0m`);
+      for (const { e } of near) console.error(`  ${e.name}  (${e.module})`);
+    }
+    process.exit(1);
+  }
+  const show = (e) => {
+    console.log(`\x1B[36m${e.name}\x1B[0m  \x1B[2m[${e.module}]\x1B[0m`);
+    console.log(`  params : ${e.params}`);
+    console.log(`  returns: ${e.ret}`);
+    console.log();
+  };
+  for (const e of exact) show(e);
+  if (partial.length > 0) {
+    if (exact.length > 0) console.log(`\x1B[2m\u2500\u2500\u2500 partial matches \u2500\u2500\u2500\x1B[0m`);
+    for (const e of partial.slice(0, 20)) show(e);
+    if (partial.length > 20) console.log(`\x1B[2m... and ${partial.length - 20} more\x1B[0m`);
+  }
+}
+function levenshtein3(a, b) {
+  if (a === b) return 0;
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+  const prev = new Array(b.length + 1).fill(0).map((_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let next = [i];
+    for (let j = 1; j <= b.length; j++) {
+      next[j] = a[i - 1] === b[j - 1] ? prev[j - 1] : Math.min(prev[j - 1], prev[j], next[j - 1]) + 1;
+    }
+    for (let j = 0; j <= b.length; j++) prev[j] = next[j];
+  }
+  return prev[b.length];
 }
 function cmdFmt(args2) {
   if (args2.includes("--stdin")) {
@@ -30619,32 +29348,32 @@ function cmdFmt(args2) {
   }
   let needsChange = false;
   for (const filePath of filePaths) {
-    const absPath = path9.resolve(filePath);
-    if (!fs12.existsSync(absPath)) {
+    const absPath = path12.resolve(filePath);
+    if (!fs15.existsSync(absPath)) {
       console.error(`\x1B[31m\uC624\uB958\x1B[0m  \uD30C\uC77C\uC744 \uCC3E\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4: ${filePath}`);
       process.exit(1);
     }
-    const src = fs12.readFileSync(absPath, "utf-8");
+    const src = fs15.readFileSync(absPath, "utf-8");
     let formatted;
     try {
       formatted = formatFL(src);
     } catch (err4) {
-      console.error(`\x1B[31m\uD3EC\uB9F7 \uC624\uB958\x1B[0m  ${path9.basename(absPath)}: ${err4.message}`);
+      console.error(`\x1B[31m\uD3EC\uB9F7 \uC624\uB958\x1B[0m  ${path12.basename(absPath)}: ${err4.message}`);
       process.exit(1);
     }
     if (checkMode) {
       if (src !== formatted) {
-        console.log(`\x1B[33m\uBCC0\uACBD \uD544\uC694\x1B[0m  ${path9.basename(absPath)}`);
+        console.log(`\x1B[33m\uBCC0\uACBD \uD544\uC694\x1B[0m  ${path12.basename(absPath)}`);
         needsChange = true;
       } else {
-        console.log(`\x1B[32m\uC774\uBBF8 \uD3EC\uB9F7\uB428\x1B[0m  ${path9.basename(absPath)}`);
+        console.log(`\x1B[32m\uC774\uBBF8 \uD3EC\uB9F7\uB428\x1B[0m  ${path12.basename(absPath)}`);
       }
     } else {
       if (src !== formatted) {
-        fs12.writeFileSync(absPath, formatted, "utf-8");
-        console.log(`\x1B[32m\uD3EC\uB9F7 \uC644\uB8CC\x1B[0m  ${path9.basename(absPath)}`);
+        fs15.writeFileSync(absPath, formatted, "utf-8");
+        console.log(`\x1B[32m\uD3EC\uB9F7 \uC644\uB8CC\x1B[0m  ${path12.basename(absPath)}`);
       } else {
-        console.log(`\x1B[2m\uBCC0\uACBD \uC5C6\uC74C\x1B[0m  ${path9.basename(absPath)}`);
+        console.log(`\x1B[2m\uBCC0\uACBD \uC5C6\uC74C\x1B[0m  ${path12.basename(absPath)}`);
       }
     }
   }
@@ -30653,8 +29382,8 @@ function cmdFmt(args2) {
   }
 }
 function cmdDebug(filePath, stepMode) {
-  const absPath = path9.resolve(filePath);
-  if (!fs12.existsSync(absPath)) {
+  const absPath = path12.resolve(filePath);
+  if (!fs15.existsSync(absPath)) {
     console.error(`\x1B[31m\uC624\uB958\x1B[0m  \uD30C\uC77C\uC744 \uCC3E\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4: ${filePath}`);
     process.exit(1);
   }
@@ -30662,11 +29391,11 @@ function cmdDebug(filePath, stepMode) {
   session.enabled = true;
   session.stepMode = stepMode;
   setGlobalDebugSession(session);
-  console.log(`\x1B[35m[FreeLang Debugger]\x1B[0m  ${path9.basename(absPath)}${stepMode ? "  (step mode)" : ""}`);
+  console.log(`\x1B[35m[FreeLang Debugger]\x1B[0m  ${path12.basename(absPath)}${stepMode ? "  (step mode)" : ""}`);
   console.log(`\x1B[2m  (break!) \uC704\uCE58\uC5D0\uC11C \uC911\uB2E8\uC810 \uBC1C\uC0DD\x1B[0m`);
   console.log(`\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500`);
   try {
-    const source = fs12.readFileSync(absPath, "utf-8");
+    const source = fs15.readFileSync(absPath, "utf-8");
     const tokens = lex(source);
     const ast = parse(tokens);
     const interp = new Interpreter();
@@ -30692,14 +29421,14 @@ async function cmdCi(ciArgs) {
   const filePaths = ciArgs.filter((a) => !a.startsWith("--"));
   let targetFiles;
   if (filePaths.length > 0) {
-    targetFiles = filePaths.map((f) => path9.resolve(f)).filter((f) => fs12.existsSync(f));
+    targetFiles = filePaths.map((f) => path12.resolve(f)).filter((f) => fs15.existsSync(f));
     if (targetFiles.length === 0) {
       console.error(`\x1B[31m\uC624\uB958\x1B[0m  \uC9C0\uC815\uD55C \uD30C\uC77C\uC744 \uCC3E\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4`);
       process.exit(1);
     }
   } else {
     const cwd = process.cwd();
-    targetFiles = fs12.readdirSync(cwd).filter((f) => f.endsWith(".fl")).map((f) => path9.join(cwd, f));
+    targetFiles = fs15.readdirSync(cwd).filter((f) => f.endsWith(".fl")).map((f) => path12.join(cwd, f));
   }
   console.log(`\x1B[36m[FreeLang CI]\x1B[0m  \uD30C\uC77C ${targetFiles.length}\uAC1C  fail-fast=${!noFailFast}`);
   console.log(`\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500`);
@@ -30724,27 +29453,27 @@ function cmdDoc(docArgs) {
       console.error(`\x1B[31m\uC624\uB958\x1B[0m  --dir \uB4A4\uC5D0 \uB514\uB809\uD1A0\uB9AC \uACBD\uB85C\uB97C \uC9C0\uC815\uD558\uC138\uC694`);
       process.exit(1);
     }
-    const absDir = path9.resolve(dirPath);
-    if (!fs12.existsSync(absDir) || !fs12.statSync(absDir).isDirectory()) {
+    const absDir = path12.resolve(dirPath);
+    if (!fs15.existsSync(absDir) || !fs15.statSync(absDir).isDirectory()) {
       console.error(`\x1B[31m\uC624\uB958\x1B[0m  \uB514\uB809\uD1A0\uB9AC\uB97C \uCC3E\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4: ${dirPath}`);
       process.exit(1);
     }
-    const flFiles = fs12.readdirSync(absDir).filter((f) => f.endsWith(".fl")).map((f) => path9.join(absDir, f));
+    const flFiles = fs15.readdirSync(absDir).filter((f) => f.endsWith(".fl")).map((f) => path12.join(absDir, f));
     if (flFiles.length === 0) {
       console.error(`\x1B[33m\uACBD\uACE0\x1B[0m  .fl \uD30C\uC77C\uC774 \uC5C6\uC2B5\uB2C8\uB2E4: ${dirPath}`);
       return;
     }
     const allEntries = [];
     for (const filePath2 of flFiles) {
-      const src2 = fs12.readFileSync(filePath2, "utf-8");
+      const src2 = fs15.readFileSync(filePath2, "utf-8");
       allEntries.push(...extractDocs(src2));
     }
-    const title2 = path9.basename(absDir) + " API \uBB38\uC11C";
+    const title2 = path12.basename(absDir) + " API \uBB38\uC11C";
     const md2 = renderMarkdown(allEntries, title2);
     const outIdx2 = docArgs.indexOf("-o");
     if (outIdx2 !== -1 && docArgs[outIdx2 + 1]) {
-      const outPath = path9.resolve(docArgs[outIdx2 + 1]);
-      fs12.writeFileSync(outPath, md2, "utf-8");
+      const outPath = path12.resolve(docArgs[outIdx2 + 1]);
+      fs15.writeFileSync(outPath, md2, "utf-8");
       console.log(`\x1B[32m\uBB38\uC11C \uC800\uC7A5\uB428\x1B[0m  ${outPath}  (${allEntries.length}\uAC1C \uD56D\uBAA9)`);
     } else {
       process.stdout.write(md2);
@@ -30757,19 +29486,19 @@ function cmdDoc(docArgs) {
     process.exit(1);
   }
   const filePath = filePaths[0];
-  const absPath = path9.resolve(filePath);
-  if (!fs12.existsSync(absPath)) {
+  const absPath = path12.resolve(filePath);
+  if (!fs15.existsSync(absPath)) {
     console.error(`\x1B[31m\uC624\uB958\x1B[0m  \uD30C\uC77C\uC744 \uCC3E\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4: ${filePath}`);
     process.exit(1);
   }
-  const src = fs12.readFileSync(absPath, "utf-8");
+  const src = fs15.readFileSync(absPath, "utf-8");
   const entries = extractDocs(src);
-  const title = path9.basename(absPath, ".fl") + " API \uBB38\uC11C";
+  const title = path12.basename(absPath, ".fl") + " API \uBB38\uC11C";
   const md = renderMarkdown(entries, title);
   const outIdx = docArgs.indexOf("-o");
   if (outIdx !== -1 && docArgs[outIdx + 1]) {
-    const outPath = path9.resolve(docArgs[outIdx + 1]);
-    fs12.writeFileSync(outPath, md, "utf-8");
+    const outPath = path12.resolve(docArgs[outIdx + 1]);
+    fs15.writeFileSync(outPath, md, "utf-8");
     console.log(`\x1B[32m\uBB38\uC11C \uC800\uC7A5\uB428\x1B[0m  ${outPath}  (${entries.length}\uAC1C \uD56D\uBAA9)`);
   } else {
     process.stdout.write(md);
@@ -30788,20 +29517,20 @@ function cmdBuild(buildArgs) {
       console.error(`\x1B[31m\uC624\uB958\x1B[0m  app \uD30C\uC77C\uC744 \uC9C0\uC815\uD558\uC138\uC694: fl build --oci <app.fl> --tag <tag>`);
       process.exit(1);
     }
-    const absPath = path9.resolve(appFile);
-    if (!fs12.existsSync(absPath)) {
+    const absPath = path12.resolve(appFile);
+    if (!fs15.existsSync(absPath)) {
       console.error(`\x1B[31m\uC624\uB958\x1B[0m  \uD30C\uC77C\uC744 \uCC3E\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4: ${appFile}`);
       process.exit(1);
     }
-    console.log(`\x1B[36m[OCI Build]\x1B[0m  ${path9.basename(appFile)} \u2192 ${tag}`);
-    const ociScriptPath = path9.resolve(__dirname, "../vpm/v9-oci.fl");
-    if (!fs12.existsSync(ociScriptPath)) {
+    console.log(`\x1B[36m[OCI Build]\x1B[0m  ${path12.basename(appFile)} \u2192 ${tag}`);
+    const ociScriptPath = path12.resolve(__dirname, "../vpm/v9-oci.fl");
+    if (!fs15.existsSync(ociScriptPath)) {
       console.error(`\x1B[31m\uC624\uB958\x1B[0m  v9-oci.fl\uC744 \uCC3E\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4`);
       process.exit(1);
     }
     const { execSync: execSync2 } = require("child_process");
     try {
-      const cmd2 = registry ? `node ${path9.resolve(__dirname, "../src/cli.js")} run ${ociScriptPath} build ${appFile} ${tag} ${registry}` : `node ${path9.resolve(__dirname, "../src/cli.js")} run ${ociScriptPath} build ${appFile} ${tag}`;
+      const cmd2 = registry ? `node ${path12.resolve(__dirname, "../src/cli.js")} run ${ociScriptPath} build ${appFile} ${tag} ${registry}` : `node ${path12.resolve(__dirname, "../src/cli.js")} run ${ociScriptPath} build ${appFile} ${tag}`;
       console.log(`\x1B[2m  Command: ${cmd2}\x1B[0m`);
       execSync2(cmd2, { stdio: "inherit" });
       console.log(`\x1B[32m[OK]\x1B[0m  OCI \uBE4C\uB4DC \uC644\uB8CC: ${tag}`);
@@ -30828,15 +29557,15 @@ function cmdRegistry(registryArgs) {
     }
     console.log(`\x1B[36m[Registry]\x1B[0m  v9 \uD328\uD0A4\uC9C0 \uB808\uC9C0\uC2A4\uD2B8\uB9AC \uC2DC\uC791 (\uD3EC\uD2B8 ${port})`);
     console.log(`\x1B[36m[Registry]\x1B[0m  http://localhost:${port}/`);
-    const registryPath = path9.resolve(__dirname, "../vpm/registry-server.fl");
-    if (!fs12.existsSync(registryPath)) {
+    const registryPath = path12.resolve(__dirname, "../vpm/registry-server.fl");
+    if (!fs15.existsSync(registryPath)) {
       console.error(`\x1B[31m\uC624\uB958\x1B[0m  registry-server.fl\uC744 \uCC3E\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4: ${registryPath}`);
       process.exit(1);
     }
     const { execSync: execSync2 } = require("child_process");
     try {
       process.env.REGISTRY_PORT = String(port);
-      execSync2(`node ${path9.resolve(__dirname, "../src/cli.js")} run ${registryPath}`, {
+      execSync2(`node ${path12.resolve(__dirname, "../src/cli.js")} run ${registryPath}`, {
         stdio: "inherit",
         env: { ...process.env, REGISTRY_PORT: String(port) }
       });
@@ -30848,8 +29577,8 @@ function cmdRegistry(registryArgs) {
     const portIdx = registryArgs.indexOf("--port");
     const port = portIdx !== -1 && registryArgs[portIdx + 1] ? parseInt(registryArgs[portIdx + 1], 10) : 4873;
     try {
-      const http2 = require("http");
-      const req = http2.get(`http://localhost:${port}/-/all`, (res) => {
+      const http3 = require("http");
+      const req = http3.get(`http://localhost:${port}/-/all`, (res) => {
         if (res.statusCode === 200) {
           console.log(`\x1B[32m[OK]\x1B[0m  \uB808\uC9C0\uC2A4\uD2B8\uB9AC \uC815\uC0C1 \uC6B4\uC601 \uC911 (\uD3EC\uD2B8 ${port})`);
           process.exit(0);
@@ -30880,10 +29609,44 @@ function cmdRegistry(registryArgs) {
     process.exit(1);
   }
 }
+function cmdServe(args2) {
+  let appDir = "app";
+  let port = 3e3;
+  let renderMode = "ssr";
+  let positionalIdx = 0;
+  for (let i = 0; i < args2.length; i++) {
+    if (args2[i] === "--app" && args2[i + 1]) {
+      appDir = args2[++i];
+    } else if (args2[i] === "--port" && args2[i + 1]) {
+      port = parseInt(args2[++i], 10);
+    } else if (args2[i] === "--mode" && args2[i + 1]) {
+      const m = args2[++i];
+      if (["ssr", "isr", "ssg"].includes(m)) {
+        renderMode = m;
+      }
+    } else if (!args2[i].startsWith("--")) {
+      if (positionalIdx === 0) {
+        appDir = args2[i];
+      }
+      positionalIdx++;
+    }
+  }
+  const server = new WebServer({ appDir, port, renderMode });
+  const interp = new Interpreter();
+  server.setInterpreter(interp);
+  server.start().then((msg) => {
+    console.log(msg);
+    setInterval(() => {
+    }, 1e4).unref();
+  }).catch((err4) => {
+    console.error(`\x1B[31m\uC11C\uBC84 \uC624\uB958\x1B[0m  ${err4.message}`);
+    process.exit(1);
+  });
+}
 function printUsage() {
   console.log([
     "",
-    "FreeLang v9 CLI",
+    "FreeLang v11 CLI",
     "",
     "\uC0AC\uC6A9\uBC95:",
     "  freelang run <file.fl>           \uD30C\uC77C \uC2E4\uD589",
@@ -30897,6 +29660,8 @@ function printUsage() {
     "  freelang debug <file.fl> --step  step \uBAA8\uB4DC (\uBAA8\uB4E0 \uC904 \uCD94\uC801)",
     "  freelang watch <file.fl>         \uD30C\uC77C \uBCC0\uACBD \uC2DC \uC790\uB3D9 \uC7AC\uC2E4\uD589 (Phase 79)",
     "  freelang watch <file.fl> --no-clear  \uCF58\uC194 \uC9C0\uC6B0\uC9C0 \uC54A\uACE0 \uC7AC\uC2E4\uD589",
+    "  freelang serve [--app app] [--port 3000]  \uC6F9 \uC11C\uBC84 \uC2DC\uC791 (Phase 3, App Router)",
+    "  freelang serve --mode ssr|isr|ssg         \uB80C\uB354\uB9C1 \uBAA8\uB4DC \uC120\uD0DD",
     "  freelang ci                      \uD604\uC7AC \uB514\uB809\uD1A0\uB9AC .fl \uD30C\uC77C \uC804\uCCB4 CI (Phase 80)",
     "  freelang ci <file.fl>            \uD2B9\uC815 \uD30C\uC77C CI",
     "  freelang ci --no-fail-fast       \uC2E4\uD328\uD574\uB3C4 \uACC4\uC18D \uC9C4\uD589",
@@ -30918,6 +29683,8 @@ function printUsage() {
     "  freelang repl",
     "  freelang debug my-script.fl",
     "  freelang debug my-script.fl --step",
+    "  freelang serve --app app --port 3000",
+    "  freelang serve --mode isr",
     "  freelang doc fl-math-lib.fl",
     "  freelang doc fl-math-lib.fl -o math-api.md",
     "  freelang doc --dir src/",
@@ -30933,10 +29700,10 @@ switch (cmd) {
       printUsage();
       process.exit(1);
     }
-    const watch3 = args.includes("--watch") || args.includes("-w");
+    const watch2 = args.includes("--watch") || args.includes("-w");
     const ddIdx = args.indexOf("--");
     const extraArgs = ddIdx >= 0 ? args.slice(ddIdx + 1) : args.slice(2).filter((a) => a !== "--watch" && a !== "-w");
-    cmdRun(filePath, watch3, extraArgs);
+    cmdRun(filePath, watch2, extraArgs);
     break;
   }
   case "check": {
@@ -30956,6 +29723,14 @@ switch (cmd) {
     cmdCompile(args.slice(1));
     break;
   }
+  case "codegen": {
+    if (args.length < 2) {
+      printUsage();
+      process.exit(1);
+    }
+    cmdCodegen(args.slice(1));
+    break;
+  }
   case "fmt": {
     cmdFmt(args.slice(1));
     break;
@@ -30963,6 +29738,17 @@ switch (cmd) {
   case "repl":
     cmdRepl();
     break;
+  case "fn-doc":
+  case "fl-doc": {
+    const query = args[1];
+    if (!query) {
+      console.error("Usage: freelang fn-doc <name>");
+      console.error("       (name can be exact or partial)");
+      process.exit(1);
+    }
+    cmdStdlibDoc(query);
+    break;
+  }
   case "debug": {
     const filePath = args[1];
     if (!filePath) {
@@ -30980,12 +29766,12 @@ switch (cmd) {
       process.exit(1);
     }
     const noClear = args.includes("--no-clear");
-    console.log(`\x1B[36m[Watch Mode]\x1B[0m  ${path9.basename(filePath)} \u2014 \uBCC0\uACBD \uAC10\uC9C0 \uC2DC \uC790\uB3D9 \uC7AC\uC2E4\uD589`);
+    console.log(`\x1B[36m[Watch Mode]\x1B[0m  ${path12.basename(filePath)} \u2014 \uBCC0\uACBD \uAC10\uC9C0 \uC2DC \uC790\uB3D9 \uC7AC\uC2E4\uD589`);
     runWithWatch(filePath, {
       clearConsole: !noClear,
       debounceMs: 300,
       onError: (file, err4) => {
-        console.error(`\x1B[31m[ERROR]\x1B[0m  ${path9.basename(file)}: ${err4.message}`);
+        console.error(`\x1B[31m[ERROR]\x1B[0m  ${path12.basename(file)}: ${err4.message}`);
       }
     });
     break;
@@ -31007,6 +29793,10 @@ switch (cmd) {
   }
   case "registry": {
     cmdRegistry(args.slice(1));
+    break;
+  }
+  case "serve": {
+    cmdServe(args.slice(1));
     break;
   }
   default:
