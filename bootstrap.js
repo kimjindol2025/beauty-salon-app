@@ -22520,6 +22520,10 @@ function createHttpServerModule(callFn, callFunctionValue2) {
         body += chunk.toString();
       });
       req.on("end", () => {
+        const ct = (req.headers["content-type"] || "").toLowerCase();
+        if (ct.includes("application/json") && body.trim()) {
+          try { resolve7(JSON.parse(body)); return; } catch {}
+        }
         resolve7(body);
       });
     });
@@ -22926,6 +22930,43 @@ function sqliteExec(dbPath, sql) {
   }
   return r.stdout?.trim() ?? "";
 }
+// ── MariaDB CLI 직접 호출 ────────────────────────────────────
+const MARIADB_SOCK = process.env.MARIADB_SOCK || "/data/data/com.termux/files/usr/tmp/mysqld.sock";
+const MARIADB_USER = process.env.MARIADB_USER || "root";
+const MARIADB_PASS = process.env.MARIADB_PASS || "";
+function mariadbCli(db, sql, asJson) {
+  const args = ["-u", MARIADB_USER, "--socket=" + MARIADB_SOCK];
+  if (MARIADB_PASS) args.push("-p" + MARIADB_PASS);
+  if (db) args.push(db);
+  if (asJson) args.push("--batch", "--skip-column-names");
+  else args.push("--batch");
+  args.push("-e", sql);
+  const r = (0, import_child_process4.spawnSync)("mariadb", args, { timeout: 15000, encoding: "utf-8" });
+  if (r.error) throw new Error(`mariadb error: ${r.error.message}`);
+  if ((r.status ?? 1) !== 0) {
+    const stderr = r.stderr?.trim() ?? "";
+    throw new Error(`mariadb exit ${r.status}${stderr ? ": " + stderr : ""}`);
+  }
+  return r.stdout?.toString() ?? "";
+}
+function mariadbQueryRows(db, sql) {
+  const raw = mariadbCli(db, sql, false);
+  const lines = raw.split("\n").filter(l => l.length > 0);
+  if (lines.length < 1) return [];
+  const headers = lines[0].split("\t");
+  return lines.slice(1).map(line => {
+    const vals = line.split("\t");
+    const obj = {};
+    headers.forEach((h, i) => {
+      const v = vals[i];
+      if (v === undefined || v === "NULL") obj[h] = null;
+      else if (/^-?\d+$/.test(v)) obj[h] = parseInt(v, 10);
+      else if (/^-?\d+\.\d+$/.test(v)) obj[h] = parseFloat(v);
+      else obj[h] = v;
+    });
+    return obj;
+  });
+}
 function sqliteJson(dbPath, sql) {
   const r = (0, import_child_process4.spawnSync)("sqlite3", ["-json", dbPath, sql], { timeout: 1e4, encoding: "utf-8" });
   if (r.error) throw new Error(`sqlite3 error: ${r.error.message}`);
@@ -23000,6 +23041,26 @@ function createDbModule() {
       } catch {
         return [];
       }
+    },
+    // ── MariaDB (CLI 직접 호출) ──────────────────────────────
+    "mariadb_exec": (db, sql, params = []) => {
+      return mariadbCli(db, bindParams(sql, params), false);
+    },
+    "mariadb_query": (db, sql, params = []) => {
+      return mariadbQueryRows(db, bindParams(sql, params));
+    },
+    "mariadb_one": (db, sql, params = []) => {
+      const rows = mariadbQueryRows(db, bindParams(sql, params));
+      return rows[0] ?? null;
+    },
+    "mariadb_health": () => {
+      try {
+        const r = (0, import_child_process4.spawnSync)(
+          "mariadb-admin", ["-u", MARIADB_USER, "--socket=" + MARIADB_SOCK, "ping"],
+          { timeout: 3000, encoding: "utf-8" }
+        );
+        return (r.status ?? 1) === 0;
+      } catch { return false; }
     },
     // ── SQLite ───────────────────────────────────────────────
     // db_query dbPath sql params -> rows (JSON array)

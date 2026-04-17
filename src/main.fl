@@ -1,147 +1,201 @@
-;; 미용실 관리앱 - FreeLang v11 + SQLite + 이미지 업로드
+;; 미용실 관리앱 - FreeLang v11 + MariaDB + 이미지 업로드
 
 (println "")
-(println "🚀 미용실 관리앱 v11 시작...")
+(println "🚀 미용실 관리앱 v11 시작... (MariaDB 모드)")
 (println "")
 
-;; Phase 1: SQLite DB 초기화
-(println "📊 Phase 1: SQLite 초기화...")
-(db_exec "data/salon.db" "CREATE TABLE IF NOT EXISTS customers (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  name TEXT NOT NULL,
-  phone TEXT,
-  email TEXT,
-  visit_count INTEGER DEFAULT 0,
-  last_visit TEXT,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-)")
+;; Phase 0: 디렉토리 초기화
+(println "📁 Phase 0: 디렉토리 초기화...")
+(dir_create "data/images")
+(println "✅ /data/images 디렉토리 준비 완료")
+(println "")
 
-(db_exec "data/salon.db" "CREATE TABLE IF NOT EXISTS services (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  name TEXT NOT NULL,
-  price REAL,
-  duration INTEGER DEFAULT 60
-)")
+;; Phase 1: MariaDB 초기화
+(println "📊 Phase 1: MariaDB 초기화...")
 
-(db_exec "data/salon.db" "CREATE TABLE IF NOT EXISTS reservations (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  customer_id INTEGER,
-  service_id INTEGER,
-  reserved_at TEXT,
+(if (mariadb_health)
+  (println "✅ MariaDB 서버 연결 확인")
+  (println "❌ MariaDB 서버 응답 없음 (포트 3306 / socket 확인)"))
+
+(mariadb_exec "beauty_salon" "CREATE TABLE IF NOT EXISTS customers (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  phone VARCHAR(20),
+  email VARCHAR(100),
+  visit_count INT DEFAULT 0,
+  last_visit DATETIME NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_phone (phone)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4")
+
+(mariadb_exec "beauty_salon" "CREATE TABLE IF NOT EXISTS services (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  price DECIMAL(10,2),
+  duration INT DEFAULT 60,
+  category VARCHAR(50)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4")
+
+(mariadb_exec "beauty_salon" "CREATE TABLE IF NOT EXISTS reservations (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  customer_id INT,
+  service_id INT,
+  reserved_at DATETIME,
   notes TEXT,
-  status TEXT DEFAULT 'pending'
-)")
+  status VARCHAR(20) DEFAULT 'pending',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_customer (customer_id),
+  INDEX idx_reserved_at (reserved_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4")
 
-(db_exec "data/salon.db" "CREATE TABLE IF NOT EXISTS receipts (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  customer_id INTEGER,
-  reservation_id INTEGER,
-  amount REAL,
-  payment_method TEXT,
-  status TEXT DEFAULT 'paid',
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-)")
+(mariadb_exec "beauty_salon" "CREATE TABLE IF NOT EXISTS receipts (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  customer_id INT,
+  reservation_id INT,
+  amount DECIMAL(10,2),
+  payment_method VARCHAR(50),
+  status VARCHAR(20) DEFAULT 'paid',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_created_at (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4")
 
-(db_exec "data/salon.db" "CREATE TABLE IF NOT EXISTS images (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  filename TEXT NOT NULL UNIQUE,
-  original_name TEXT,
-  mime_type TEXT,
-  size INTEGER,
-  uploaded_at DATETIME DEFAULT CURRENT_TIMESTAMP
-)")
+(mariadb_exec "beauty_salon" "CREATE TABLE IF NOT EXISTS images (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  filename VARCHAR(255) NOT NULL UNIQUE,
+  original_name VARCHAR(255),
+  mime_type VARCHAR(100),
+  size INT,
+  uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4")
 
 (println "✅ 테이블 생성 완료 (5개)")
 (println "")
 
 ;; 홈 페이지 + 이미지 업로드 폼
 (server_get "/" (fn [req]
-  (server_html "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>미용실 관리앱</title><style>body{font-family:sans-serif;margin:2em;background:#f5f5f5;}h1{color:#333;}form{background:white;border:2px dashed #0066cc;padding:2em;border-radius:5px;max-width:500px;margin:1em 0;text-align:center;}#imageInput{display:none;}label{background:#0066cc;color:white;padding:0.8em 2em;border-radius:3px;cursor:pointer;display:inline-block;margin:1em 0;}label:hover{background:#0052a3;}#preview{margin:1em 0;max-width:100%;border-radius:5px;}button{background:#28a745;color:white;border:none;padding:0.8em 2em;border-radius:3px;cursor:pointer;margin:0.5em;}button:hover{background:#218838;}.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:1em;margin:2em 0;}.img-card{background:white;border:1px solid #ddd;padding:1em;border-radius:5px;text-align:center;box-shadow:0 2px 4px rgba(0,0,0,0.1);}.img-card img{max-width:100%;height:200px;object-fit:cover;border-radius:3px;}.img-card p{margin:0.5em 0;font-weight:bold;}.img-card small{color:#666;}menu{list-style:none;padding:0;margin:1em 0;display:flex;flex-wrap:wrap;gap:1em;}menu a{color:#0066cc;text-decoration:none;padding:0.5em 1em;border:1px solid #0066cc;border-radius:3px;transition:0.2s;}menu a:hover{background:#0066cc;color:white;}</style></head><body><h1>🚀 미용실 관리앱 v11</h1><h2>📸 사진 업로드</h2><form id=\"uploadForm\"><input type=\"file\" id=\"imageInput\" accept=\"image/*\"><label for=\"imageInput\">📁 사진 선택</label><img id=\"preview\" style=\"display:none\"><button type=\"submit\" id=\"uploadBtn\" style=\"display:none;\">업로드</button><div id=\"status\"></div></form><h2>🖼️ 업로드된 사진</h2><div class=\"gallery\" id=\"gallery\"><p style=\"color:#999;\">아직 사진이 없습니다.</p></div><h2>📋 메뉴</h2><menu><li><a href=\"/api/health\">✓ 상태</a></li><li><a href=\"/api/customers\">👥 고객</a></li><li><a href=\"/api/reservations\">📅 예약</a></li><li><a href=\"/api/receipts\">💳 영수증</a></li><li><a href=\"/api/analytics/today\">📊 매출</a></li></menu><script>const input=document.getElementById('imageInput');const preview=document.getElementById('preview');const uploadBtn=document.getElementById('uploadBtn');const status=document.getElementById('status');input.addEventListener('change',e=>{const file=e.target.files[0];if(file){const reader=new FileReader();reader.onload=ev=>{preview.src=ev.target.result;preview.style.display='block';uploadBtn.style.display='inline-block';};reader.readAsDataURL(file);}});document.getElementById('uploadForm').addEventListener('submit',e=>{e.preventDefault();const file=input.files[0];if(!file)return;const reader=new FileReader();reader.onload=ev=>{fetch('/api/images/upload',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filename:file.name,original_name:file.name,mime_type:file.type})}).then(r=>r.json()).then(d=>{status.innerHTML=`<p style=\"color:green;\">✅ ${d.message}</p>`;input.value='';preview.style.display='none';uploadBtn.style.display='none';loadImages();}).catch(e=>{status.innerHTML=`<p style=\"color:red;\">❌ 실패: ${e.message}</p>`;});};reader.readAsDataURL(file);};function loadImages(){fetch('/api/images').then(r=>r.json()).then(images=>{const g=document.getElementById('gallery');g.innerHTML='';if(!images||images.length===0){g.innerHTML='<p style=\"color:#999;\">아직 사진이 없습니다.</p>';return;}images.forEach(img=>{const d=document.createElement('div');d.className='img-card';d.innerHTML=`<div style=\"background:#eee;height:200px;border-radius:3px;display:flex;align-items:center;justify-content:center;font-size:3em;\">🖼️</div><p>${img.original_name}</p><small>${new Date(img.uploaded_at).toLocaleString()}</small>`;g.appendChild(d);});});} loadImages();</script></body></html>")))
+  (server_html "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>미용실 관리앱 v11 (MariaDB)</title><style>body{font-family:sans-serif;margin:2em;background:#f5f5f5;}h1{color:#333;}form{background:white;border:2px dashed #0066cc;padding:2em;border-radius:5px;max-width:500px;margin:1em 0;text-align:center;}#imageInput{display:none;}label{background:#0066cc;color:white;padding:0.8em 2em;border-radius:3px;cursor:pointer;display:inline-block;margin:1em 0;}label:hover{background:#0052a3;}#preview{margin:1em 0;max-width:100%;border-radius:5px;}button{background:#28a745;color:white;border:none;padding:0.8em 2em;border-radius:3px;cursor:pointer;margin:0.5em;}button:hover{background:#218838;}.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:1em;margin:2em 0;}.img-card{background:white;border:1px solid #ddd;padding:1em;border-radius:5px;text-align:center;box-shadow:0 2px 4px rgba(0,0,0,0.1);}.img-card img{max-width:100%;height:200px;object-fit:cover;border-radius:3px;background:#eee;}.img-card p{margin:0.5em 0;font-weight:bold;}.img-card small{color:#666;}menu{list-style:none;padding:0;margin:1em 0;display:flex;flex-wrap:wrap;gap:1em;}menu a{color:#0066cc;text-decoration:none;padding:0.5em 1em;border:1px solid #0066cc;border-radius:3px;transition:0.2s;}menu a:hover{background:#0066cc;color:white;}.badge{background:#ff9800;color:white;padding:0.2em 0.6em;border-radius:3px;font-size:0.8em;margin-left:0.5em;}</style></head><body><h1>🚀 미용실 관리앱 v11 <span class=\"badge\">MariaDB</span></h1><h2>📸 사진 업로드</h2><form id=\"uploadForm\"><input type=\"file\" id=\"imageInput\" accept=\"image/*\"><label for=\"imageInput\">📁 사진 선택</label><img id=\"preview\" style=\"display:none\"><button type=\"submit\" id=\"uploadBtn\" style=\"display:none;\">업로드</button><div id=\"status\"></div></form><h2>🖼️ 업로드된 사진</h2><div class=\"gallery\" id=\"gallery\"><p style=\"color:#999;\">아직 사진이 없습니다.</p></div><h2>📋 메뉴</h2><menu><li><a href=\"/api/health\">✓ 상태</a></li><li><a href=\"/api/customers\">👥 고객</a></li><li><a href=\"/api/reservations\">📅 예약</a></li><li><a href=\"/api/receipts\">💳 영수증</a></li><li><a href=\"/api/analytics/today\">📊 매출</a></li></menu><script>const input=document.getElementById('imageInput');const preview=document.getElementById('preview');const uploadBtn=document.getElementById('uploadBtn');const status=document.getElementById('status');input.addEventListener('change',e=>{const file=e.target.files[0];if(file){const reader=new FileReader();reader.onload=ev=>{preview.src=ev.target.result;preview.style.display='block';uploadBtn.style.display='inline-block';};reader.readAsDataURL(file);}});document.getElementById('uploadForm').addEventListener('submit',e=>{e.preventDefault();const file=input.files[0];if(!file)return;const reader=new FileReader();reader.onload=ev=>{const url=new URL('/api/images/upload',window.location.origin);url.searchParams.set('original_name',file.name);url.searchParams.set('mime_type',file.type);fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:ev.target.result})}).then(r=>r.json()).then(d=>{status.innerHTML='<p style=\"color:green;\">✅ '+d.message+'</p>';input.value='';preview.style.display='none';uploadBtn.style.display='none';loadImages();}).catch(e=>{status.innerHTML='<p style=\"color:red;\">❌ 실패: '+e.message+'</p>';});};reader.readAsDataURL(file);};function loadImages(){fetch('/api/images').then(r=>r.json()).then(images=>{const g=document.getElementById('gallery');g.innerHTML='';if(!images||images.length===0){g.innerHTML='<p style=\"color:#999;\">아직 사진이 없습니다.</p>';return;}images.forEach(img=>{const d=document.createElement('div');d.className='img-card';const imgHtml='<img src=\"/images/'+img.filename+'\" style=\"max-width:100%;height:200px;object-fit:cover;border-radius:3px;\"/>';d.innerHTML=imgHtml+'<p>'+img.original_name+'</p><small>'+img.size+' bytes · '+img.uploaded_at+'</small>';g.appendChild(d);});});} loadImages();</script></body></html>")))
 
 ;; ============================================
 ;; 이미지 업로드 API
 ;; ============================================
 
-(server_post "/api/images/upload" (fn [req]
-  (db_insert "data/salon.db" "images"
-    {:filename (str "img_" (server_req_id req) ".jpg")
-     :original_name "업로드된_사진"
-     :mime_type "image/jpeg"
-     :size 0})
-  {:success true :message "사진이 저장되었습니다!"}))
+(server_post "/api/images/upload" (fn [$req]
+  (let [[$original_name (server_req_query $req "original_name" "unknown")]
+        [$mime_type (server_req_query $req "mime_type" "image/jpeg")]
+        [$body (get $req :body)]
+        [$image_data (get $body "data")]
+        [$filename (str "img_" (server_req_id $req) ".jpg")]
+        [$file_path (str "data/images/" $filename)]
+        [$file_size (if $image_data (count $image_data) 0)]]
+    (when $image_data
+      (file_write $file_path $image_data))
+    (mariadb_exec "beauty_salon"
+      (str "INSERT INTO images (filename, original_name, mime_type, size) VALUES ('"
+           $filename "', '" $original_name "', '" $mime_type "', " $file_size ")") [])
+    {:success true :message "사진이 저장되었습니다!" :filename $filename :size $file_size})))
 
 (server_get "/api/images" (fn [req]
-  (db_query "data/salon.db" "SELECT id, filename, original_name, mime_type, uploaded_at FROM images ORDER BY uploaded_at DESC LIMIT 50" [])))
+  (mariadb_query "beauty_salon" "SELECT id, filename, original_name, mime_type, size, uploaded_at FROM images ORDER BY uploaded_at DESC LIMIT 50" [])))
+
+(server_get "/images/:filename" (fn [req]
+  (let [filename (get (get req :params) :filename)
+        file_path (str "data/images/" filename)]
+    (if (file_exists? file_path)
+      (server_file file_path "image/jpeg")
+      {:error "파일을 찾을 수 없습니다" :status 404}))))
 
 ;; ============================================
 ;; Phase 2: 예약 시스템
 ;; ============================================
 
 (server_get "/api/reservations" (fn [req]
-  (db_query "data/salon.db" "SELECT * FROM reservations ORDER BY reserved_at DESC" [])))
+  (mariadb_query "beauty_salon" "SELECT * FROM reservations ORDER BY reserved_at DESC" [])))
 
-(server_post "/api/reservations" (fn [req]
-  (db_exec "data/salon.db"
-    "INSERT INTO reservations (customer_id, service_id, reserved_at, notes, status) VALUES (?, ?, ?, ?, 'pending')"
-    [(get (get req :body) :customer_id) (get (get req :body) :service_id) (get (get req :body) :reserved_at) (get (get req :body) :notes)])
-  {:success true :message "예약 생성 완료"}))
+(server_post "/api/reservations" (fn [$req]
+  (let [[$body (get $req :body)]
+        [$customer_id (get $body "customer_id")]
+        [$service_id (get $body "service_id")]
+        [$reserved_at (get $body "reserved_at")]
+        [$notes (get $body "notes")]]
+    (mariadb_exec "beauty_salon"
+      (str "INSERT INTO reservations (customer_id, service_id, reserved_at, notes, status) VALUES ("
+           $customer_id ", " $service_id ", '" $reserved_at "', '" $notes "', 'pending')") [])
+    {:success true :message "예약 생성 완료"})))
 
 ;; ============================================
 ;; Phase 3: 고객 CRM
 ;; ============================================
 
 (server_get "/api/customers" (fn [req]
-  (db_query "data/salon.db" "SELECT * FROM customers ORDER BY created_at DESC" [])))
+  (mariadb_query "beauty_salon" "SELECT * FROM customers ORDER BY created_at DESC" [])))
 
-(server_post "/api/customers" (fn [req]
-  (db_exec "data/salon.db"
-    "INSERT INTO customers (name, phone, email, visit_count) VALUES (?, ?, ?, 0)"
-    [(get (get req :body) :name) (get (get req :body) :phone) (get (get req :body) :email)])
-  {:success true :message "고객 추가 완료"}))
+;; DEBUG: body 내용 확인
+(server_post "/api/debug/body" (fn [$req]
+  (let [[$body (get $req :body)]]
+    {:raw_body_str (str $body)
+     :has_name_kw (get $body :name)
+     :has_name_str (get $body "name")
+     :body_direct $body})))
+
+(server_post "/api/customers" (fn [$req]
+  (let [[$body (get $req :body)]
+        [$name (get $body "name")]
+        [$phone (get $body "phone")]
+        [$email (get $body "email")]]
+    (mariadb_exec "beauty_salon"
+      (str "INSERT INTO customers (name, phone, email, visit_count) VALUES ('"
+           $name "', '" $phone "', '" $email "', 0)") [])
+    {:success true :message "고객 추가 완료" :name $name})))
 
 ;; ============================================
 ;; Phase 4: POS & 결제
 ;; ============================================
 
-(server_post "/api/receipts" (fn [req]
-  (db_exec "data/salon.db"
-    "INSERT INTO receipts (customer_id, reservation_id, amount, payment_method) VALUES (?, ?, ?, ?)"
-    [(get (get req :body) :customer_id) (get (get req :body) :reservation_id) (get (get req :body) :amount) (get (get req :body) :payment_method)])
-  {:success true :message "영수증 생성 완료"}))
+(server_post "/api/receipts" (fn [$req]
+  (let [[$body (get $req :body)]
+        [$customer_id (get $body "customer_id")]
+        [$reservation_id (get $body "reservation_id")]
+        [$amount (get $body "amount")]
+        [$payment_method (get $body "payment_method")]]
+    (mariadb_exec "beauty_salon"
+      (str "INSERT INTO receipts (customer_id, reservation_id, amount, payment_method) VALUES ("
+           $customer_id ", " $reservation_id ", " $amount ", '" $payment_method "')") [])
+    {:success true :message "영수증 생성 완료"})))
 
 (server_get "/api/receipts" (fn [req]
-  (db_query "data/salon.db" "SELECT * FROM receipts ORDER BY created_at DESC" [])))
+  (mariadb_query "beauty_salon" "SELECT * FROM receipts ORDER BY created_at DESC" [])))
 
 ;; ============================================
 ;; Phase 5: 분석 & 통계
 ;; ============================================
 
 (server_get "/api/analytics/today" (fn [req]
-  (db_query "data/salon.db" "SELECT SUM(amount) as total, COUNT(*) as count FROM receipts WHERE DATE(created_at) = DATE('now')" [])))
+  (mariadb_query "beauty_salon" "SELECT SUM(amount) as total, COUNT(*) as count FROM receipts WHERE DATE(created_at) = CURDATE()" [])))
 
 ;; ============================================
 ;; Phase 6: 통합 & 상태
 ;; ============================================
 
 (server_get "/health" (fn [req]
-  {:status "healthy" :app "미용실관리앱" :db "sqlite" :version "v11.0.2"}))
+  {:status "healthy" :app "미용실관리앱" :db "mariadb" :version "v11.0.3"}))
 
 (server_get "/api/health" (fn [req]
-  {:status "healthy" :app "미용실관리앱" :db "sqlite" :version "v11.0.2"}))
+  {:status "healthy" :app "미용실관리앱" :db "mariadb" :version "v11.0.3"
+   :mariadb_alive (mariadb_health)}))
 
 (server_get "/api/stats" (fn [req]
-  {:customers (first (db_query "data/salon.db" "SELECT COUNT(*) as count FROM customers" []))
-   :images (first (db_query "data/salon.db" "SELECT COUNT(*) as count FROM images" []))
-   :reservations (first (db_query "data/salon.db" "SELECT COUNT(*) as count FROM reservations" []))}))
+  {:customers (first (mariadb_query "beauty_salon" "SELECT COUNT(*) as count FROM customers" []))
+   :images (first (mariadb_query "beauty_salon" "SELECT COUNT(*) as count FROM images" []))
+   :reservations (first (mariadb_query "beauty_salon" "SELECT COUNT(*) as count FROM reservations" []))}))
 
 (println "🎯 API 라우트 등록 완료")
 (println "  ✅ 예약, 고객, POS, 분석")
 (println "  ✨ 📸 이미지 업로드")
 (println "")
-(println "💾 Database: data/salon.db (SQLite)")
-(println "📍 포트: 30000")
-(println "📍 URL: http://localhost:30000")
+(println "💾 Database: beauty_salon (MariaDB)")
+(println "📍 포트: 30322")
+(println "📍 URL: http://localhost:30322")
 (println "")
 
 ;; 서버 시작
-(server_start 30000)
+(server_start 30322)
