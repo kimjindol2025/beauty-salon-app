@@ -1,0 +1,23 @@
+;; POST /api/images/upload
+
+(defn sql-str [v]
+  (if (null? v) "NULL"
+    (let [e (replace (replace v "\\" "\\\\") "'" "''")]
+      (str "'" e "'"))))
+(defn sql-num [v] (if (null? v) "NULL" (str v)))
+
+(fn [req]
+  (let [original   (server_req_query req "original_name" "unknown")
+        mime       (server_req_query req "mime_type" "image/jpeg")
+        body       (get req :body)
+        image-data (get body "data")
+        filename   (str "img_" (server_req_id req) ".jpg")
+        file-path  (str "data/images/" filename)
+        file-size  (if image-data (length image-data) 0)]
+    (when image-data
+      (file_write file-path image-data))
+    (mariadb_exec "beauty_salon"
+      (str "INSERT INTO images (filename, original_name, mime_type, size) VALUES ("
+           (sql-str filename) ", " (sql-str original) ", " (sql-str mime) ", " (sql-num file-size) ")")
+      [])
+    {:success true :message "사진이 저장되었습니다!" :filename filename :size file-size}))

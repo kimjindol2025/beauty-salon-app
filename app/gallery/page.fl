@@ -1,0 +1,109 @@
+;; 갤러리 페이지 — SSR 로 이미지 목록 선렌더 (FOUC 없음)
+;; 업로드 JS 는 XSS 방어 유지 (createElement + textContent + encodeURIComponent)
+
+(defn html-esc [s]
+  (if (null? s) ""
+    (let [a (replace s "&" "&amp;")
+          b (replace a "<" "&lt;")
+          c (replace b ">" "&gt;")
+          d (replace c "\"" "&quot;")]
+      d)))
+
+(defn url-esc [s]
+  (if (null? s) ""
+    (replace (replace s " " "%20") "\"" "%22")))
+
+(defn image-card [img]
+  (let [filename (get img "filename")
+        original (get img "original_name")
+        size     (get img "size")
+        display  (if (null? original) filename original)]
+    (str "<div class=\"img-card\">"
+         "<img src=\"/images/" (url-esc filename) "\" alt=\"" (html-esc display) "\" loading=\"lazy\">"
+         "<p>" (html-esc display) "</p>"
+         "<small>" (if (null? size) 0 size) " bytes</small>"
+         "</div>")))
+
+(defn image-grid [imgs]
+  (if (or (null? imgs) (= (length imgs) 0))
+    "<p style=\"color:var(--color-muted)\">아직 사진이 없습니다.</p>"
+    (let [cards (map image-card imgs)]
+      (str "<div class=\"fl-grid\" id=\"gallery\" role=\"region\" aria-label=\"업로드된 사진 목록\">"
+           (reduce str "" cards)
+           "</div>"))))
+
+(def upload-form-html
+"<form class=\"upload\" id=\"uploadForm\">
+  <input type=\"file\" id=\"imageInput\" accept=\"image/*\" aria-label=\"이미지 파일 선택\" style=\"margin-bottom:1rem\">
+  <img id=\"preview\" alt=\"미리보기\" style=\"display:none; max-width:100%; margin:1rem 0; border-radius:8px\">
+  <div>
+    <button type=\"submit\" id=\"uploadBtn\" class=\"fl-btn\" style=\"display:none\">업로드</button>
+  </div>
+  <div id=\"status\" role=\"status\" aria-live=\"polite\" style=\"margin-top:1rem\"></div>
+</form>")
+
+(def upload-script
+"<script>
+(function(){
+  const input=document.getElementById('imageInput');
+  const preview=document.getElementById('preview');
+  const uploadBtn=document.getElementById('uploadBtn');
+  const statusEl=document.getElementById('status');
+  const gallery=document.getElementById('gallery');
+  function setStatus(m,c){ statusEl.textContent=m; statusEl.style.color=c||'inherit'; }
+  input.addEventListener('change',e=>{
+    const f=e.target.files[0]; if(!f) return;
+    const r=new FileReader();
+    r.onload=ev=>{ preview.src=ev.target.result; preview.style.display='block';
+                   uploadBtn.style.display='inline-block'; setStatus(''); };
+    r.readAsDataURL(f);
+  });
+  function prependCard(i){
+    if(!gallery) return;
+    const d=document.createElement('div');
+    d.className='img-card';
+    const img=document.createElement('img');
+    img.src='/images/'+encodeURIComponent(i.filename);
+    img.alt=i.original_name||i.filename; img.loading='lazy';
+    const p=document.createElement('p');
+    p.textContent=i.original_name||i.filename;
+    const s=document.createElement('small');
+    s.textContent=(i.size||0)+' bytes';
+    d.appendChild(img); d.appendChild(p); d.appendChild(s);
+    gallery.insertBefore(d,gallery.firstChild);
+  }
+  document.getElementById('uploadForm').addEventListener('submit',e=>{
+    e.preventDefault();
+    const f=input.files[0]; if(!f) return;
+    uploadBtn.disabled=true; setStatus('업로드 중...','#666');
+    const r=new FileReader();
+    r.onerror=()=>{ setStatus('파일 읽기 실패','red'); uploadBtn.disabled=false; };
+    r.onload=ev=>{
+      const url=new URL('/api/images/upload',window.location.origin);
+      url.searchParams.set('original_name',f.name);
+      url.searchParams.set('mime_type',f.type);
+      fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},
+                 body:JSON.stringify({data:ev.target.result})})
+        .then(r=>r.ok?r.json():Promise.reject(new Error('HTTP '+r.status)))
+        .then(d=>{ setStatus('업로드 완료','green');
+                   input.value=''; preview.style.display='none';
+                   uploadBtn.style.display='none';
+                   prependCard({filename:d.filename,original_name:f.name,size:d.size}); })
+        .catch(err=>setStatus('업로드 실패: '+err.message,'red'))
+        .finally(()=>{ uploadBtn.disabled=false; });
+    };
+    r.readAsDataURL(f);
+  });
+})();
+</script>")
+
+(fn [req]
+  (let [imgs (mariadb_query "beauty_salon"
+               "SELECT id, filename, original_name, size, uploaded_at FROM images ORDER BY uploaded_at DESC LIMIT 50"
+               [])]
+    (str
+      "<h1 style=\"margin-bottom:1rem\">갤러리</h1>"
+      upload-form-html
+      "<h2 style=\"margin-top:2rem; margin-bottom:1rem; font-size:1.25rem\">업로드된 사진</h2>"
+      (image-grid imgs)
+      upload-script)))

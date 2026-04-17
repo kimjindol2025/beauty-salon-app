@@ -1,0 +1,11 @@
+;; SQL literal 헬퍼 (backslash + single-quote 이스케이프)
+;; NULL byte/유니코드 제어문자 완벽 방어는 서버 드라이버 필요.
+
+(defn sql-str [v]
+  (if (null? v)
+    "NULL"
+    (let [escaped (replace (replace v "\\" "\\\\") "'" "''")]
+      (str "'" escaped "'"))))
+
+(defn sql-num [v]
+  (if (null? v) "NULL" (str v)))

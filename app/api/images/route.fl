@@ -1,0 +1,6 @@
+;; GET /api/images
+
+(fn [req]
+  (mariadb_query "beauty_salon"
+    "SELECT id, filename, original_name, mime_type, size, uploaded_at FROM images ORDER BY uploaded_at DESC LIMIT 50"
+    []))

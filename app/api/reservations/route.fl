@@ -1,0 +1,22 @@
+;; GET/POST /api/reservations
+
+(defn sql-str [v]
+  (if (null? v) "NULL"
+    (let [e (replace (replace v "\\" "\\\\") "'" "''")]
+      (str "'" e "'"))))
+(defn sql-num [v] (if (null? v) "NULL" (str v)))
+
+(fn [req]
+  (if (= (server_req_method req) "POST")
+    (let [body         (get req :body)
+          customer-id  (get body "customer_id")
+          service-id   (get body "service_id")
+          reserved-at  (get body "reserved_at")
+          notes        (get body "notes")]
+      (mariadb_exec "beauty_salon"
+        (str "INSERT INTO reservations (customer_id, service_id, reserved_at, notes, status) VALUES ("
+             (sql-num customer-id) ", " (sql-num service-id) ", "
+             (sql-str reserved-at) ", " (sql-str notes) ", 'pending')")
+        [])
+      {:success true :message "예약 생성 완료"})
+    (mariadb_query "beauty_salon" "SELECT * FROM reservations ORDER BY reserved_at DESC" [])))

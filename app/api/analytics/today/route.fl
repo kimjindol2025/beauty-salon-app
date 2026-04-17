@@ -1,0 +1,6 @@
+;; GET /api/analytics/today
+
+(fn [req]
+  (mariadb_query "beauty_salon"
+    "SELECT IFNULL(SUM(amount), 0) AS total, COUNT(*) AS count FROM receipts WHERE DATE(created_at) = CURDATE()"
+    []))

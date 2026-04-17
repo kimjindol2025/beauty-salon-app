@@ -1,0 +1,6 @@
+(fn [req]
+  {:status "healthy"
+   :app "미용실관리앱"
+   :db "mariadb"
+   :version "v11.11"
+   :mariadb_alive (mariadb_health)})

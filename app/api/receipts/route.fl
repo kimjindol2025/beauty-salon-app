@@ -1,0 +1,22 @@
+;; GET/POST /api/receipts
+
+(defn sql-str [v]
+  (if (null? v) "NULL"
+    (let [e (replace (replace v "\\" "\\\\") "'" "''")]
+      (str "'" e "'"))))
+(defn sql-num [v] (if (null? v) "NULL" (str v)))
+
+(fn [req]
+  (if (= (server_req_method req) "POST")
+    (let [body           (get req :body)
+          customer-id    (get body "customer_id")
+          reservation-id (get body "reservation_id")
+          amount         (get body "amount")
+          payment        (get body "payment_method")]
+      (mariadb_exec "beauty_salon"
+        (str "INSERT INTO receipts (customer_id, reservation_id, amount, payment_method) VALUES ("
+             (sql-num customer-id) ", " (sql-num reservation-id) ", "
+             (sql-num amount) ", " (sql-str payment) ")")
+        [])
+      {:success true :message "영수증 생성 완료"})
+    (mariadb_query "beauty_salon" "SELECT * FROM receipts ORDER BY created_at DESC" [])))

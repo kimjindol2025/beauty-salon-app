@@ -1,0 +1,62 @@
+;; DB 초기화 — 테이블/인덱스 준비 (idempotent)
+
+(dir_create "data/images")
+
+(if (not (mariadb_health))
+  (do (println "mariadb=unreachable") (exit 1)))
+
+(defn init-table [sql]
+  (mariadb_exec "beauty_salon" sql []))
+
+(init-table "CREATE TABLE IF NOT EXISTS customers (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  phone VARCHAR(20),
+  email VARCHAR(100),
+  visit_count INT DEFAULT 0,
+  last_visit DATETIME NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_phone (phone)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4")
+
+(init-table "CREATE TABLE IF NOT EXISTS services (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  price DECIMAL(10,2),
+  duration INT DEFAULT 60,
+  category VARCHAR(50)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4")
+
+(init-table "CREATE TABLE IF NOT EXISTS reservations (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  customer_id INT,
+  service_id INT,
+  reserved_at DATETIME,
+  notes TEXT,
+  status VARCHAR(20) DEFAULT 'pending',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_customer (customer_id),
+  INDEX idx_reserved_at (reserved_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4")
+
+(init-table "CREATE TABLE IF NOT EXISTS receipts (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  customer_id INT,
+  reservation_id INT,
+  amount DECIMAL(10,2),
+  payment_method VARCHAR(50),
+  status VARCHAR(20) DEFAULT 'paid',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_created_at (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4")
+
+(init-table "CREATE TABLE IF NOT EXISTS images (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  filename VARCHAR(255) NOT NULL UNIQUE,
+  original_name VARCHAR(255),
+  mime_type VARCHAR(100),
+  size INT,
+  uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4")
+
+(println "db=ready tables=5")

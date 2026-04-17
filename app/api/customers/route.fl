@@ -1,0 +1,19 @@
+;; GET/POST /api/customers
+
+(defn sql-str [v]
+  (if (null? v) "NULL"
+    (let [e (replace (replace v "\\" "\\\\") "'" "''")]
+      (str "'" e "'"))))
+
+(fn [req]
+  (if (= (server_req_method req) "POST")
+    (let [body  (get req :body)
+          name  (get body "name")
+          phone (get body "phone")
+          email (get body "email")]
+      (mariadb_exec "beauty_salon"
+        (str "INSERT INTO customers (name, phone, email, visit_count) VALUES ("
+             (sql-str name) ", " (sql-str phone) ", " (sql-str email) ", 0)")
+        [])
+      {:success true :message "고객 추가 완료" :name name})
+    (mariadb_query "beauty_salon" "SELECT * FROM customers ORDER BY created_at DESC" [])))

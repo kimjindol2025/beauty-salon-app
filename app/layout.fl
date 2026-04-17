@@ -1,0 +1,90 @@
+[LAYOUT root
+  :name "BeautySalon"
+  :render "<!DOCTYPE html>
+<html lang=\"ko\">
+<head>
+  <meta charset=\"utf-8\">
+  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">
+  <title>미용실 관리</title>
+  <style>
+    :root {
+      --color-primary: #3b82f6;
+      --color-success: #10b981;
+      --color-danger:  #ef4444;
+      --color-warning: #f59e0b;
+      --color-muted:   #6b7280;
+      --bg-body:       #f9fafb;
+      --bg-card:       #ffffff;
+      --border:        #e5e7eb;
+      --radius-md:     8px;
+      --radius-lg:     12px;
+      --shadow:        0 1px 3px rgba(0,0,0,0.1);
+      --space-2: 8px;  --space-3: 12px;  --space-4: 16px;  --space-6: 24px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg-body:   #0f172a;
+        --bg-card:   #1e293b;
+        --border:    #334155;
+        --color-muted: #94a3b8;
+      }
+      body { color: #f1f5f9; }
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+           background: var(--bg-body); line-height: 1.5; }
+    nav { background: var(--bg-card); border-bottom: 1px solid var(--border);
+          padding: var(--space-3) var(--space-6); display: flex; gap: var(--space-4);
+          align-items: center; }
+    nav .brand { font-weight: 600; color: var(--color-primary); }
+    nav a { color: inherit; text-decoration: none; padding: var(--space-2) var(--space-3);
+            border-radius: var(--radius-md); }
+    nav a:hover { background: var(--bg-body); }
+    main { padding: var(--space-6); max-width: 1200px; margin: 0 auto; }
+    .fl-card { background: var(--bg-card); border: 1px solid var(--border);
+               border-radius: var(--radius-lg); padding: var(--space-4);
+               box-shadow: var(--shadow); }
+    .fl-card h3 { color: var(--color-muted); font-size: 0.875rem;
+                  text-transform: uppercase; letter-spacing: 0.05em;
+                  margin-bottom: var(--space-2); }
+    .fl-card .fl-stat { font-size: 1.875rem; font-weight: 700;
+                        color: var(--color-primary); }
+    .fl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+               gap: var(--space-4); }
+    .fl-btn { display: inline-block; padding: var(--space-2) var(--space-4);
+              background: var(--color-primary); color: white; border: none;
+              border-radius: var(--radius-md); cursor: pointer; text-decoration: none;
+              font-size: 0.95rem; }
+    .fl-btn:hover { filter: brightness(1.1); }
+    .fl-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .fl-alert { padding: var(--space-3) var(--space-4); border-radius: var(--radius-md);
+                margin: var(--space-3) 0; border: 1px solid; }
+    .fl-alert.info    { background: #eff6ff; border-color: #bfdbfe; color: #1e40af; }
+    .fl-alert.success { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
+    .fl-alert.danger  { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+    .img-card { background: var(--bg-card); border: 1px solid var(--border);
+                border-radius: var(--radius-md); padding: var(--space-3);
+                text-align: center; box-shadow: var(--shadow); }
+    .img-card img { width: 100%; height: 180px; object-fit: cover;
+                    border-radius: var(--radius-md); background: #eee; }
+    .img-card p { margin-top: var(--space-2); font-size: 0.9rem; word-break: break-all; }
+    .img-card small { color: var(--color-muted); }
+    form.upload { background: var(--bg-card); border: 2px dashed var(--border);
+                  border-radius: var(--radius-lg); padding: var(--space-6);
+                  text-align: center; margin-bottom: var(--space-6); }
+    footer { text-align: center; padding: var(--space-6); color: var(--color-muted);
+             font-size: 0.875rem; border-top: 1px solid var(--border); margin-top: var(--space-6); }
+  </style>
+</head>
+<body>
+  <nav>
+    <span class=\"brand\">미용실</span>
+    <a href=\"/\">대시보드</a>
+    <a href=\"/gallery\">갤러리</a>
+    <a href=\"/api/health\">상태</a>
+  </nav>
+  <main>{{children}}</main>
+  <footer>powered by FreeLang v11</footer>
+</body>
+</html>"
+]
