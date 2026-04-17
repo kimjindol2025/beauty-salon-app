@@ -64,8 +64,8 @@
 
 (server_post "/api/images/upload" (fn [req]
   (db_insert "data/salon.db" "images"
-    {:filename "uploaded_image.jpg"
-     :original_name "사진"
+    {:filename (str "img_" (server_req_id req) ".jpg")
+     :original_name "업로드된_사진"
      :mime_type "image/jpeg"
      :size 0})
   {:success true :message "사진이 저장되었습니다!"}))
