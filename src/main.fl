@@ -103,7 +103,7 @@
         image_data (get body "data")
         filename (str "img_" (server_req_id req) ".jpg")
         file_path (str "data/images/" filename)
-        file_size (if image_data (count image_data) 0)]
+        file_size (if image_data (length image_data) 0)]
     (when image_data (file_write file_path image_data))
     (mariadb_exec "beauty_salon"
       (str "INSERT INTO images (filename, original_name, mime_type, size) VALUES ("
@@ -215,8 +215,16 @@
 (println "🎯 라우트 등록 완료")
 (println "  ✅ 고객/예약/POS/분석/이미지")
 (println "")
-(println "💾 DB: beauty_salon (MariaDB)")
-(println "📍 http://localhost:30322")
-(println "")
 
-(server_start 30322)
+;; v11.6: 포트는 env.PORT 우선, 없으면 30322 기본
+(defn resolve-port []
+  (let [env-port (env_get "PORT")]
+    (if (and env-port (> (length env-port) 0))
+      (str-to-num env-port)
+      30322)))
+
+(let [port (resolve-port)]
+  (println (str "💾 DB: beauty_salon (MariaDB)"))
+  (println (str "📍 http://localhost:" port))
+  (println "")
+  (server_start port))

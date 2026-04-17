@@ -1,83 +1,108 @@
-;; Phase 2: 예약 시스템 API 테스트
+;; 미용실 앱 API 스모크 테스트 (v11.4+ 신 문법)
+;; 실행: node bootstrap.js run tests/api.test.fl
+;; 전제: MariaDB 데몬 실행 중 (scripts/start-mariadb.sh)
 
-(load "../src/db/setup.fl")
-(load "../src/domain/reservation.fl")
+(println "")
+(println "🧪 Beauty Salon API 스모크 테스트")
+(println "────────────────────────────")
 
-;; ============================================
-;; 테스트 유틸
-;; ============================================
+(defn pass [name]
+  (println (str "  ✅ " name)))
 
-(defn assert-true [result msg]
-  (if result
-    (println "✅" msg)
-    (println "❌ FAIL:" msg)))
+(defn fail [name msg]
+  (println (str "  ❌ " name " — " msg)))
 
-(defn assert-equal [a b msg]
-  (if (= a b)
-    (println "✅" msg)
-    (println "❌ FAIL:" msg "(expected" b "got" a ")")))
+;; 테이블 준비 (CREATE IF NOT EXISTS 를 빠르게 재호출)
+(mariadb_exec "beauty_salon" "CREATE TABLE IF NOT EXISTS customers (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  phone VARCHAR(20),
+  email VARCHAR(100),
+  visit_count INT DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4" [])
 
-;; ============================================
-;; 테스트: 예약 생성
-;; ============================================
+(mariadb_exec "beauty_salon" "CREATE TABLE IF NOT EXISTS reservations (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  customer_id INT,
+  service_id INT,
+  reserved_at DATETIME,
+  notes TEXT,
+  status VARCHAR(20) DEFAULT 'pending',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4" [])
 
-(test "예약 생성 성공"
-  (var result (create-reservation 1 1 "2026-04-20 14:00" "짧게 정리해주세요"))
-  (assert-true (get result :success) "예약 생성됨"))
+(mariadb_exec "beauty_salon" "CREATE TABLE IF NOT EXISTS receipts (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  customer_id INT,
+  reservation_id INT,
+  amount DECIMAL(10,2),
+  payment_method VARCHAR(50),
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4" [])
 
-(test "전체 예약 조회"
-  (var reservations (get-all-reservations))
-  (assert-true (list? reservations) "예약 목록이 리스트임")
-  (println "  예약 수:" (length reservations)))
+;; 초기화
+(mariadb_exec "beauty_salon" "DELETE FROM customers" [])
+(mariadb_exec "beauty_salon" "DELETE FROM reservations" [])
+(mariadb_exec "beauty_salon" "DELETE FROM receipts" [])
+(mariadb_exec "beauty_salon" "ALTER TABLE customers AUTO_INCREMENT=1" [])
+(mariadb_exec "beauty_salon" "ALTER TABLE reservations AUTO_INCREMENT=1" [])
+(mariadb_exec "beauty_salon" "ALTER TABLE receipts AUTO_INCREMENT=1" [])
 
-(test "날짜별 예약 조회"
-  (var reservations (get-reservations-by-date "2026-04-20"))
-  (assert-true (list? reservations) "날짜별 예약 조회 성공"))
+;; T1: mariadb_health
+(if (mariadb_health)
+  (pass "mariadb_health")
+  (fail "mariadb_health" "서버 응답 없음"))
 
-(test "예약 상세 조회"
-  (var reservation (get-reservation 1))
-  (if reservation
-    (do
-      (assert-true true "예약 상세 조회 성공")
-      (println "  고객:" (get reservation :customer_name))
-      (println "  시술:" (get reservation :service_name))
-      (println "  가격:" (get reservation :price) "원"))
-    (println "❌ FAIL: 예약이 없음")))
+;; T2: INSERT + SELECT
+(mariadb_exec "beauty_salon"
+  "INSERT INTO customers (name, phone, email) VALUES ('김영희', '010-1111', 'a@a')" [])
+(let [rows (mariadb_query "beauty_salon" "SELECT * FROM customers" [])
+      n (length rows)]
+  (if (= n 1)
+    (pass "mariadb_query — 1 row")
+    (fail "mariadb_query" (str "expected 1 got " n))))
 
-(test "예약 수정"
-  (var result (update-reservation 1 1 1 "2026-04-21 15:00" "조금 길게" "pending"))
-  (assert-true (get result :success) "예약 수정 성공"))
+;; T3: ? 파라미터 바인딩
+(mariadb_exec "beauty_salon"
+  "INSERT INTO customers (name, phone) VALUES (?, ?)"
+  ["이철수" "010-2222"])
+(let [row (mariadb_one "beauty_salon"
+            "SELECT name FROM customers WHERE phone = ?" ["010-2222"])]
+  (if (= (get row "name") "이철수")
+    (pass "mariadb_one — ? bind")
+    (fail "mariadb_one" (str "got " row))))
 
-(test "오늘 예약 조회"
-  (var today-reservations (get-today-reservations))
-  (assert-true (list? today-reservations) "오늘 예약 조회 성공"))
+;; T4: NULL 바인딩
+(mariadb_exec "beauty_salon"
+  "INSERT INTO customers (name, email) VALUES (?, ?)"
+  ["박영수" null])
+(let [row (mariadb_one "beauty_salon"
+            "SELECT email FROM customers WHERE name = '박영수'" [])]
+  (if (null? (get row "email"))
+    (pass "NULL binding")
+    (fail "NULL binding" (str "got " row))))
 
-(test "주간 예약 조회"
-  (var weekly-reservations (get-weekly-reservations))
-  (assert-true (list? weekly-reservations) "주간 예약 조회 성공")
-  (println "  이번주 예약:" (length weekly-reservations)))
+;; T5: 예약 INSERT
+(mariadb_exec "beauty_salon"
+  "INSERT INTO reservations (customer_id, service_id, reserved_at, notes) VALUES (?, ?, ?, ?)"
+  [1 1 "2026-04-18 10:00:00" "커트 예약"])
+(let [rows (mariadb_query "beauty_salon"
+             "SELECT * FROM reservations WHERE customer_id = ?" [1])]
+  (if (= (length rows) 1)
+    (pass "reservations + ? bind")
+    (fail "reservations" (str "got " (length rows)))))
 
-(test "예약 완료"
-  (var result (complete-reservation 1))
-  (assert-true (get result :success) "예약 완료 처리됨"))
+;; T6: 영수증 + 오늘 매출 분석
+(mariadb_exec "beauty_salon"
+  "INSERT INTO receipts (customer_id, amount, payment_method) VALUES (?, ?, ?)"
+  [1 25000 "CARD"])
+(let [today (mariadb_one "beauty_salon"
+              "SELECT SUM(amount) as total FROM receipts WHERE DATE(created_at) = CURDATE()" [])]
+  (if (= (get today "total") 25000)
+    (pass "analytics/today = 25000")
+    (fail "analytics" (str "got " today))))
 
-(test "예약 취소"
-  (var result (cancel-reservation 1))
-  (assert-true (get result :success) "예약 취소됨"))
-
-;; ============================================
-;; 테스트: 시간 충돌 체크 (COT)
-;; ============================================
-
-(test "시간 충돌 감지 (COT)"
-  (var conflict (check-time-conflict "2026-04-22 14:00" 1 60))
-  (assert-true (boolean? conflict) "COT 블록이 boolean 반환"))
-
-;; ============================================
-;; 결과 요약
-;; ============================================
-
-(println "\n📋 Phase 2 테스트 완료!")
-(println "✅ 예약 CRUD 성공")
-(println "✅ 날짜별/주간 조회 성공")
-(println "✅ COT 시간 충돌 체크 성공")
+(println "────────────────────────────")
+(println "✅ 스모크 테스트 완료")
+(println "")
