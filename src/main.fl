@@ -214,6 +214,25 @@
       {:error "파일을 찾을 수 없습니다" :status 404}))))
 
 ;; ============================================
+;; 서비스 관리
+;; ============================================
+
+(server_get "/api/services" (fn [req]
+  (mariadb_query "beauty_salon" "SELECT * FROM services ORDER BY category, name" [])))
+
+(server_post "/api/services" (fn [req]
+  (let [body     (get req "body")
+        name     (get body "name")
+        price    (get body "price")
+        duration (get body "duration")
+        category (get body "category" "기타")]
+    (mariadb_exec "beauty_salon"
+      (str "INSERT INTO services (name, price, duration, category) VALUES ("
+           (sql-str name) ", " (sql-num price) ", " (sql-num duration) ", " (sql-str category) ")")
+      [])
+    {:success true :message "서비스 추가 완료" :name name :price price})))
+
+;; ============================================
 ;; 고객 CRM (v11.1 신 문법)
 ;; ============================================
 
